@@ -44,6 +44,8 @@ import com.bandwa.openadb.util.IndependentDisplayPresentation
 import com.bandwa.openadb.util.GestureBarController
 import com.bandwa.openadb.util.HookState
 import com.bandwa.openadb.util.PsaExt
+import com.bandwa.openadb.util.WheelFilter
+import com.bandwa.openadb.util.WheelMonitor
 import com.bandwa.hook.Hook
 import com.bandwa.openadb.util.KeyInjector.sendKeyDownUpSync
 import com.bandwa.openadb.util.VideoViewPresentation
@@ -73,11 +75,19 @@ class PSAToolBoxService : Service() {
                             val propertyId = propertyValues[0]
                             var keyState = propertyValues[1]
 
+                            // 原始键态要在归一化之前留一份：keyState=2 是 MCU 的重复上报，
+                            // 归一成 0 之后与首发完全一样，滚轮偶发多切一次就是因为它。
+                            val rawKeyState = (keyState as? Number)?.toInt() ?: -1
+
                             if (keyState == 2) {
                                 keyState = 0
                             }
 
-                            handleMatchedPattern(propertyId.toString(), keyState.toString())
+                            handleMatchedPattern(
+                                propertyId.toString(),
+                                keyState.toString(),
+                                rawKeyState,
+                            )
                         }
 
                         PROP_MCU_KEY_POWER_LEFT -> {
@@ -158,6 +168,11 @@ class PSAToolBoxService : Service() {
     private var projectionJob: Job? = null
 
     private var mHasFocusList = false
+
+    // 滚轮滤波：默认「连续两次才切一次」（用户 2026-11-25 要求，解决偶发自动切歌）。
+    // 状态放在服务里而不是静态量，进程重启自然归零，不会带着上一次的残状态。
+    private val wheelFilter = WheelFilter()
+    private var wheelFilterOn = true
 
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate() {
@@ -592,7 +607,37 @@ class PSAToolBoxService : Service() {
         }
     }
 
-    private fun handleMatchedPattern(keyCode: String, action: String) {
+    /**
+     * 滚轮是不是该放行这一次切歌。
+     *
+     * @param prev true = 上拨（上一曲），false = 下拨（下一曲）
+     * @param rawState MCU 的原始键态（2 = 重复上报），只用于导出日志时区分「同一次拨动两次上报」
+     * @return true = 放行（真的去切歌），false = 丢弃（重复上报或还没凑够两次）
+     */
+    private fun wheelAllowed(prev: Boolean, rawState: Int): Boolean {
+        wheelFilterOn = WheelMonitor.filterEnabled(this)
+        val dir = if (prev) 1 else -1
+        val now = SystemClock.elapsedRealtime()
+
+        if (!wheelFilterOn) {
+            WheelMonitor.record("key=${if (prev) 6 else 26} dir=${if (prev) "UP" else "DOWN"} raw=$rawState 滤波=关 → 直接切")
+            return true
+        }
+
+        val r = wheelFilter.onEvent(dir, now)
+        val dirText = if (prev) "UP" else "DOWN"
+        val gapText = if (r.gapMs < 0) "-" else "${r.gapMs}ms"
+        val verdict = when (r.decision) {
+            WheelFilter.Decision.DUPLICATE -> "重复上报，丢弃"
+            WheelFilter.Decision.PENDING -> "记为第 1 次，等第二次"
+            WheelFilter.Decision.TRIGGER -> "凑够两次，切歌"
+        }
+        WheelMonitor.record("key=${if (prev) 6 else 26} dir=$dirText raw=$rawState gap=$gapText $verdict")
+
+        return r.decision == WheelFilter.Decision.TRIGGER
+    }
+
+    private fun handleMatchedPattern(keyCode: String, action: String, rawState: Int = -1) {
         mHasFocusList = Settings.Global.getInt(this.contentResolver, "KeyEvent.Focus", 0) == 1
 
         when (keyCode) {
@@ -621,22 +666,30 @@ class PSAToolBoxService : Service() {
             }
 
             "6" -> when (action) {
-                "0" -> if (HicarBroadcastReceiver.hicarStopped && CarlifeBroadcastReceiver.carlifeStopped && !mHasFocusList) {
-                    simulateMediaPreviousKeyPress()
-                } else if (CarlifeBroadcastReceiver.carlifeStopped && !mHasFocusList) {
-                    HicarBroadcastSender.sendBroadcast(
-                        this,
-                        HicarBroadcastSender.ACTION_MEDIA_PREVIOUS
-                    )
-                } else if (HicarBroadcastReceiver.hicarStopped && !mHasFocusList) {
-                    CarlifeBroadcastSender.sendBroadcast(
-                        this,
-                        CarlifeBroadcastSender.ACTION_MEDIA_PREVIOUS
-                    )
-                } else {
-                    HicarBroadcastReceiver.hicarStopped = true
-                    CarlifeBroadcastReceiver.carlifeStopped = true
-                    Log.d(Utils.SERVICE_TAG, "Key control status error, try to fix it")
+                "0" -> {
+                    // 列表焦点下滚轮归原厂列表，不参与切歌统计（否则会白白吃掉滤波窗口）。
+                    if (mHasFocusList) {
+                        WheelMonitor.record("key=6 dir=UP raw=$rawState 列表焦点 → 交给原厂列表")
+                    } else if (!wheelAllowed(prev = true, rawState = rawState)) {
+                        return
+                    }
+                    if (HicarBroadcastReceiver.hicarStopped && CarlifeBroadcastReceiver.carlifeStopped && !mHasFocusList) {
+                        simulateMediaPreviousKeyPress()
+                    } else if (CarlifeBroadcastReceiver.carlifeStopped && !mHasFocusList) {
+                        HicarBroadcastSender.sendBroadcast(
+                            this,
+                            HicarBroadcastSender.ACTION_MEDIA_PREVIOUS
+                        )
+                    } else if (HicarBroadcastReceiver.hicarStopped && !mHasFocusList) {
+                        CarlifeBroadcastSender.sendBroadcast(
+                            this,
+                            CarlifeBroadcastSender.ACTION_MEDIA_PREVIOUS
+                        )
+                    } else {
+                        HicarBroadcastReceiver.hicarStopped = true
+                        CarlifeBroadcastReceiver.carlifeStopped = true
+                        Log.d(Utils.SERVICE_TAG, "Key control status error, try to fix it")
+                    }
                 }
             }
 
@@ -699,19 +752,26 @@ class PSAToolBoxService : Service() {
             }
 
             "26" -> when (action) {
-                "0" -> if (HicarBroadcastReceiver.hicarStopped && CarlifeBroadcastReceiver.carlifeStopped && !mHasFocusList) {
-                    simulateMediaNextKeyPress()
-                } else if (CarlifeBroadcastReceiver.carlifeStopped && !mHasFocusList) {
-                    HicarBroadcastSender.sendBroadcast(this, HicarBroadcastSender.ACTION_MEDIA_NEXT)
-                } else if (HicarBroadcastReceiver.hicarStopped && !mHasFocusList) {
-                    CarlifeBroadcastSender.sendBroadcast(
-                        this,
-                        CarlifeBroadcastSender.ACTION_MEDIA_NEXT
-                    )
-                } else {
-                    HicarBroadcastReceiver.hicarStopped = true
-                    CarlifeBroadcastReceiver.carlifeStopped = true
-                    Log.d(Utils.SERVICE_TAG, "Key control status error, try to fix it")
+                "0" -> {
+                    if (mHasFocusList) {
+                        WheelMonitor.record("key=26 dir=DOWN raw=$rawState 列表焦点 → 交给原厂列表")
+                    } else if (!wheelAllowed(prev = false, rawState = rawState)) {
+                        return
+                    }
+                    if (HicarBroadcastReceiver.hicarStopped && CarlifeBroadcastReceiver.carlifeStopped && !mHasFocusList) {
+                        simulateMediaNextKeyPress()
+                    } else if (CarlifeBroadcastReceiver.carlifeStopped && !mHasFocusList) {
+                        HicarBroadcastSender.sendBroadcast(this, HicarBroadcastSender.ACTION_MEDIA_NEXT)
+                    } else if (HicarBroadcastReceiver.hicarStopped && !mHasFocusList) {
+                        CarlifeBroadcastSender.sendBroadcast(
+                            this,
+                            CarlifeBroadcastSender.ACTION_MEDIA_NEXT
+                        )
+                    } else {
+                        HicarBroadcastReceiver.hicarStopped = true
+                        CarlifeBroadcastReceiver.carlifeStopped = true
+                        Log.d(Utils.SERVICE_TAG, "Key control status error, try to fix it")
+                    }
                 }
             }
 

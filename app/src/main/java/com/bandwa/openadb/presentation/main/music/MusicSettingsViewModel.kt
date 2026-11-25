@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.bandwa.openadb.config.RemoteEndpoints
 import com.bandwa.openadb.util.Utils
 import com.bandwa.openadb.util.Utils.isNetSystemUsable
+import com.bandwa.openadb.util.WheelMonitor
 import com.bandwa.openadb.util.VersionUtils.isRemoteVersionDiff
 import com.bandwa.openadb.service.install.ApkInstaller
 import com.bandwa.openadb.service.install.RemoteApkSpec
@@ -24,6 +25,53 @@ class MusicSettingsViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(MusicSettingsUIState())
     val uiState = _uiState.asStateFlow()
+
+    init {
+        refreshWheel()
+    }
+
+    /** 读一次滤波开关与已有记录条数（进页面时、开关切换后、导出前都调）。 */
+    fun refreshWheel() {
+        _uiState.update {
+            it.copy(
+                wheelFilter = WheelMonitor.filterEnabled(context),
+                wheelCount = WheelMonitor.count(),
+            )
+        }
+    }
+
+    /**
+     * 切换滚轮滤波。写进 MyPrefs 而不是系统属性：服务与界面同进程、同 uid，
+     * SharedPreferences 立即生效，不需要重启服务。
+     */
+    fun setWheelFilter(on: Boolean) {
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(WheelMonitor.PREF_FILTER, on).apply()
+        }.onFailure {
+            Toast.makeText(context, "保存失败：${it.message}", Toast.LENGTH_SHORT).show()
+            return
+        }
+        refreshWheel()
+        Toast.makeText(
+            context,
+            if (on) "已开启：连续滚动两次才切一次" else "已关闭：每次滚动都切歌",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    /** 导出滚轮记录到 /sdcard/PSA/wheel/ 并提示路径。 */
+    fun exportWheelLog() {
+        val msg = WheelMonitor.export(context)
+        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        refreshWheel()
+    }
+
+    fun clearWheelLog() {
+        WheelMonitor.clear()
+        refreshWheel()
+        Toast.makeText(context, "已清空记录", Toast.LENGTH_SHORT).show()
+    }
 
     // 「导航播报时旋钮调导航音量」已搬到「导航助手 → DiPlay 相关」页（2026-11-23 用户要求），
     // 那一侧的读写由 NaviSettingsViewModel 负责，这里不再重复。
@@ -186,6 +234,9 @@ class MusicSettingsViewModel @Inject constructor(
     }
 
     private companion object {
+        /** 服务侧读的也是这个 SharedPreferences（`PSAToolBoxService.getMyPrefs()`）。 */
+        const val PREFS = "MyPrefs"
+
         const val HICAR_PACKAGE = "com.huawei.hicar.demoapp"
         val HICAR_APK_URL = RemoteEndpoints.ota("/tools/hicar/hicar_fix.apk")
         val HICAR_MD5_URL = RemoteEndpoints.ota("/tools/hicar/hicar_md5")
