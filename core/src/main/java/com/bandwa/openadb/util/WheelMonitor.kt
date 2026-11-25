@@ -23,6 +23,18 @@ object WheelMonitor {
     /** 滤波开关的 SharedPreferences 键（存在 MyPrefs 里，服务与界面都读得到）。 */
     const val PREF_FILTER = "wheel_filter"
 
+    /** 上拨（上一曲）要连续拨几下才切一次，1~5。 */
+    const val PREF_UP_COUNT = "wheel_up_count"
+
+    /** 下拨（下一曲）要连续拨几下才切一次，1~5。 */
+    const val PREF_DOWN_COUNT = "wheel_down_count"
+
+    /** 默认上拨 2 下才切一次（现场报的就是「偶发一次拨动切两首」）。 */
+    const val DEFAULT_UP_COUNT = 2
+
+    /** 默认下拨 1 下就切（用户 m07200 的用法：上滑 2 次、下滑 1 次）。 */
+    const val DEFAULT_DOWN_COUNT = 1
+
     /**
      * 去抖窗口：同一次物理拨动的重复上报间隔通常 < 100ms。
      * 小于该值的重复事件直接丢弃，不参与配对 —— 否则「一次拨动两次上报」正好会被
@@ -63,12 +75,25 @@ object WheelMonitor {
         records.clear()
     }
 
-    /** 滤波开关默认打开：用户要的就是「两次才切一次」。 */
+    /** 滤波开关默认打开：用户要的就是「连续拨几下才切一次」。 */
     fun filterEnabled(ctx: Context): Boolean =
         runCatching {
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(PREF_FILTER, true)
         }.getOrDefault(true)
+
+    /** 上拨要几下才切一次（1~5，越界会被夹住）。 */
+    fun upCount(ctx: Context?): Int = readCount(ctx, PREF_UP_COUNT, DEFAULT_UP_COUNT)
+
+    /** 下拨要几下才切一次（1~5，越界会被夹住）。 */
+    fun downCount(ctx: Context?): Int = readCount(ctx, PREF_DOWN_COUNT, DEFAULT_DOWN_COUNT)
+
+    private fun readCount(ctx: Context?, key: String, def: Int): Int {
+        val raw = runCatching {
+            ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getInt(key, def) ?: def
+        }.getOrDefault(def)
+        return raw.coerceIn(WheelFilter.MIN_REQUIRED, WheelFilter.MAX_REQUIRED)
+    }
 
     /**
      * 把当前缓冲导出成文本文件。
@@ -92,10 +117,14 @@ object WheelMonitor {
         sb.append("机型：").append(Build.MODEL).append(" / ").append(Build.DISPLAY).append('\n')
         sb.append("滤波开关：")
             .append(
-                if (ctx != null && filterEnabled(ctx)) "开（两次才切一次）" else
+                if (ctx != null && filterEnabled(ctx)) "开" else
                     if (ctx == null) "未知" else "关（每次拨动都切）"
             )
             .append('\n')
+        if (ctx != null && filterEnabled(ctx)) {
+            sb.append("上拨要拨 ").append(upCount(ctx)).append(" 下才切一次\n")
+            sb.append("下拨要拨 ").append(downCount(ctx)).append(" 下才切一次\n")
+        }
         sb.append("去抖窗口：").append(DEBOUNCE_MS).append(" ms\n")
         sb.append("配对窗口：").append(PAIR_WINDOW_MS).append(" ms\n")
         sb.append("记录条数：").append(lines.size).append("（上限 ").append(MAX_RECORDS).append("）\n")

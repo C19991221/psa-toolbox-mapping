@@ -174,6 +174,12 @@ class PSAToolBoxService : Service() {
     private val wheelFilter = WheelFilter()
     private var wheelFilterOn = true
 
+    /** 上拨要几下才切一次（1~5）。每次事件都重读，界面上保存后立刻生效。 */
+    private var wheelUpCount = WheelMonitor.DEFAULT_UP_COUNT
+
+    /** 下拨要几下才切一次（1~5）。 */
+    private var wheelDownCount = WheelMonitor.DEFAULT_DOWN_COUNT
+
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate() {
         super.onCreate()
@@ -616,7 +622,10 @@ class PSAToolBoxService : Service() {
      */
     private fun wheelAllowed(prev: Boolean, rawState: Int): Boolean {
         wheelFilterOn = WheelMonitor.filterEnabled(this)
+        wheelUpCount = WheelMonitor.upCount(this)
+        wheelDownCount = WheelMonitor.downCount(this)
         val dir = if (prev) 1 else -1
+        val need = if (prev) wheelUpCount else wheelDownCount
         val now = SystemClock.elapsedRealtime()
 
         if (!wheelFilterOn) {
@@ -624,13 +633,13 @@ class PSAToolBoxService : Service() {
             return true
         }
 
-        val r = wheelFilter.onEvent(dir, now)
+        val r = wheelFilter.onEvent(dir, now, need)
         val dirText = if (prev) "UP" else "DOWN"
         val gapText = if (r.gapMs < 0) "-" else "${r.gapMs}ms"
         val verdict = when (r.decision) {
             WheelFilter.Decision.DUPLICATE -> "重复上报，丢弃"
-            WheelFilter.Decision.PENDING -> "记为第 1 次，等第二次"
-            WheelFilter.Decision.TRIGGER -> "凑够两次，切歌"
+            WheelFilter.Decision.PENDING -> "记为第 ${r.counted}/$need 下，等凑够"
+            WheelFilter.Decision.TRIGGER -> "凑够 $need 下，切歌"
         }
         WheelMonitor.record("key=${if (prev) 6 else 26} dir=$dirText raw=$rawState gap=$gapText $verdict")
 

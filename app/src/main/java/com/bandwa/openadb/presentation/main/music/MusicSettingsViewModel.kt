@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.bandwa.openadb.config.RemoteEndpoints
 import com.bandwa.openadb.util.Utils
 import com.bandwa.openadb.util.Utils.isNetSystemUsable
+import com.bandwa.openadb.util.WheelFilter
 import com.bandwa.openadb.util.WheelMonitor
 import com.bandwa.openadb.util.VersionUtils.isRemoteVersionDiff
 import com.bandwa.openadb.service.install.ApkInstaller
@@ -30,14 +31,57 @@ class MusicSettingsViewModel @Inject constructor(
         refreshWheel()
     }
 
-    /** 读一次滤波开关与已有记录条数（进页面时、开关切换后、导出前都调）。 */
+    /** 读一次滤波开关、次数与已有记录条数（进页面时、保存后、导出前都调）。 */
     fun refreshWheel() {
+        val up = WheelMonitor.upCount(context)
+        val down = WheelMonitor.downCount(context)
         _uiState.update {
             it.copy(
                 wheelFilter = WheelMonitor.filterEnabled(context),
+                wheelUpDraft = up,
+                wheelDownDraft = down,
+                wheelUpSaved = up,
+                wheelDownSaved = down,
                 wheelCount = WheelMonitor.count(),
             )
         }
+    }
+
+    /** 上拨次数：只改界面上的草稿，点「保存」才真正生效。 */
+    fun setWheelUpDraft(count: Int) {
+        _uiState.update {
+            it.copy(wheelUpDraft = count.coerceIn(WheelFilter.MIN_REQUIRED, WheelFilter.MAX_REQUIRED))
+        }
+    }
+
+    /** 下拨次数：只改界面上的草稿，点「保存」才真正生效。 */
+    fun setWheelDownDraft(count: Int) {
+        _uiState.update {
+            it.copy(wheelDownDraft = count.coerceIn(WheelFilter.MIN_REQUIRED, WheelFilter.MAX_REQUIRED))
+        }
+    }
+
+    /**
+     * 保存上拨/下拨次数。
+     *
+     * 写进 MyPrefs —— 服务与界面同进程、同 uid，SharedPreferences 立即生效，
+     * 且服务侧每次事件都会重读（`wheelAllowed`），所以按下保存后下一次拨动就按新次数算。
+     */
+    fun saveWheelCounts() {
+        val up = _uiState.value.wheelUpDraft.coerceIn(WheelFilter.MIN_REQUIRED, WheelFilter.MAX_REQUIRED)
+        val down = _uiState.value.wheelDownDraft.coerceIn(WheelFilter.MIN_REQUIRED, WheelFilter.MAX_REQUIRED)
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(WheelMonitor.PREF_UP_COUNT, up)
+                .putInt(WheelMonitor.PREF_DOWN_COUNT, down)
+                .apply()
+        }.onFailure {
+            Toast.makeText(context, "保存失败：${it.message}", Toast.LENGTH_SHORT).show()
+            return
+        }
+        refreshWheel()
+        Toast.makeText(context, "已保存：上拨 $up 下、下拨 $down 下切一次", Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -55,7 +99,7 @@ class MusicSettingsViewModel @Inject constructor(
         refreshWheel()
         Toast.makeText(
             context,
-            if (on) "已开启：连续滚动两次才切一次" else "已关闭：每次滚动都切歌",
+            if (on) "已开启滚轮滤波" else "已关闭：每次滚动都切歌",
             Toast.LENGTH_SHORT,
         ).show()
     }

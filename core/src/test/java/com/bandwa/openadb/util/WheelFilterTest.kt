@@ -137,4 +137,87 @@ class WheelFilterTest {
         assertEquals(2, f.triggered)
         assertEquals(5, rolls)
     }
+
+    // ===== 可配置次数（1~5，上拨下拨各自独立）=====
+
+    /** 上拨 2 下、下拨 1 下：用户 m07200 要的用法。 */
+    @Test
+    fun `上拨两下下拨一下各自独立`() {
+        val f = WheelFilter()
+        // 上拨：第 1 下不动，第 2 下才切
+        assertEquals(WheelFilter.Decision.PENDING, f.onEvent(up, 1_000, required = 2).decision)
+        assertEquals(WheelFilter.Decision.TRIGGER, f.onEvent(up, 1_400, required = 2).decision)
+        assertEquals(1, f.triggered)
+
+        // 下拨：1 下就切
+        assertEquals(WheelFilter.Decision.TRIGGER, f.onEvent(down, 2_000, required = 1).decision)
+        assertEquals(2, f.triggered)
+    }
+
+    /** 次数 = 1 时，重复上报仍然被吃掉，但每下有效拨动都切。 */
+    @Test
+    fun `次数为一也要吃重复上报`() {
+        val f = WheelFilter()
+        assertEquals(WheelFilter.Decision.TRIGGER, f.onEvent(up, 1_000, required = 1).decision)
+        // 同一次拨动的重复上报
+        assertEquals(WheelFilter.Decision.DUPLICATE, f.onEvent(up, 1_030, required = 1).decision)
+        assertEquals(1, f.triggered)
+        assertEquals(1, f.suppressed)
+    }
+
+    /** 要 3 下：前两下累计，第 3 下才切。 */
+    @Test
+    fun `设成三下要拨满三下`() {
+        val f = WheelFilter()
+        val r1 = f.onEvent(up, 1_000, required = 3)
+        val r2 = f.onEvent(up, 1_400, required = 3)
+        assertEquals(WheelFilter.Decision.PENDING, r1.decision)
+        assertEquals(WheelFilter.Decision.PENDING, r2.decision)
+        assertEquals(2, r2.counted)
+        assertEquals(0, f.triggered)
+
+        val r3 = f.onEvent(up, 1_800, required = 3)
+        assertEquals(WheelFilter.Decision.TRIGGER, r3.decision)
+        assertEquals(1, f.triggered)
+    }
+
+    /** 要 5 下（上限）：照样能凑满。 */
+    @Test
+    fun `设成五下能凑满`() {
+        val f = WheelFilter()
+        var last = WheelFilter.Decision.PENDING
+        repeat(5) { i ->
+            last = f.onEvent(up, 1_000L + i * 400L, required = 5).decision
+        }
+        assertEquals(WheelFilter.Decision.TRIGGER, last)
+        assertEquals(1, f.triggered)
+    }
+
+    /** 超出 1~5 的值被夹住，不会变成「永远不切」或「算术异常」。 */
+    @Test
+    fun `次数越界被夹到一到五`() {
+        val f = WheelFilter()
+        // 0 被夹成 1 ⇒ 第一下就切
+        assertEquals(WheelFilter.Decision.TRIGGER, f.onEvent(up, 1_000, required = 0).decision)
+        // 99 被夹成 5 ⇒ 拨 4 下都不切
+        val g = WheelFilter()
+        repeat(4) { i ->
+            assertEquals(WheelFilter.Decision.PENDING, g.onEvent(down, 1_000L + i * 400L, required = 99).decision)
+        }
+        assertEquals(0, g.triggered)
+    }
+
+    /**
+     * 中途改次数：已累计的半截作废，从这一下重新数。
+     * 否则「从 2 下改成 1 下」时，之前挂着的那 1 下会让下一次拨动立刻切，
+     * 用户会以为是新配置没生效。
+     */
+    @Test
+    fun `改次数后不沿用旧的半截计数`() {
+        val f = WheelFilter()
+        f.onEvent(up, 1_000, required = 2)   // 累计 1 下，等第二下
+        // 改成 1 下：这一下本身就是新配置的第一下，直接切
+        assertEquals(WheelFilter.Decision.TRIGGER, f.onEvent(up, 1_400, required = 1).decision)
+        assertEquals(1, f.triggered)
+    }
 }
