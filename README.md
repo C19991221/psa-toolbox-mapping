@@ -96,13 +96,13 @@ psa-toolbox/
 │       ├── assets/modapk/            # 原厂核心件的补丁配置（config.json）
 │       ├── assets/                   # 上传页、运行时签名 keystore、提示音
 │       └── res/xml/                  # 无障碍服务等配置
-├── core/                             # 基础能力：util、entity、APK 下载校验、DEX 工具
-├── ui/                               # Compose 主题、通用组件、通用弹窗、图标资源
+├── core/                             # 基础能力：util、entity、APK 下载校验、DEX 工具、TBOX D-Bus 温度链路
 ├── service/                          # 常驻服务、投屏、hook 桥、安装执行、扫码上传
 ├── hook/                             # 注入到宿主应用的 hook.dex（AIDL 通信桥）
 ├── third_party/android-car-stub.jar  # android.car 编译期桩
 ├── tools/aosp-car-stub/              # android.car 编译期桩源码（clean-room）
 ├── tools/android-car-boot/           # bootclasspath 版 android.car + 系统 CarService（官方 AVD 底座，见其 README）
+├── tools/tbox-proxy/                 # TBOX D-Bus 温度 root 代理（C 源码 + 交叉编译脚本，产物入 assets）
 ├── docs/                             # 架构文档、注释规范、截图
 └── gradle/                           # 版本目录与 Wrapper
 ```
@@ -198,7 +198,7 @@ psa.shafaEndpoint=https://example.com/shafa/downloadurl
 ### 测试
 
 ```bash
-# 单元测试（core：下载/校验；service：补丁回归与窗口事件；app 暂无测试）
+# 单元测试（core：下载/校验 + TBOX ADB / root 代理 / 帧解析 / 温标，6 个测试类共 63 个用例；service：补丁回归与窗口事件；app 暂无测试）
 ./gradlew :core:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest
 
 # 补丁回归测试（可选）：对真实样本 APK 跑完整的 dexlib2 重建
@@ -262,6 +262,8 @@ App 的检查更新是字符串相等比较（`VersionUtils.kt`），一致才�
 - 独立投屏依赖副屏与 Android 9 的 `am display move-stack`；镜像投屏依赖 `createVirtualDisplay`。
 - 热补丁为文本匹配 + 结构化注入，固件升级后可能失效；升级后如提示“核心组件版本过低”，需要重新适配补丁。
 - 性能参考（release 版，Android 9 模拟器）：常驻 PSS ≈ 47 MB，空闲 CPU ≈ 0.2% 单核；开启无障碍空调前台监控后按窗口事件驱动，无 500 ms 高频轮询。
+- TBOX 机油温度 / 冷却液温度需车机已开启无线 ADB，且 `adb shell` 身份能通过 `su 0 sh -c` 提权；root 代理是 32 位 ARM PIE，动态依赖车机 `/system/lib/libdbus-1.so`，只适配这类 PSA Android 9 车机。
+- 温度换算为 `℃ = raw − 40`（油温与冷却液温度同式），`0x00` / `0xFF` 视为无效值显示 `--`。
 
 ## 贡献指南
 

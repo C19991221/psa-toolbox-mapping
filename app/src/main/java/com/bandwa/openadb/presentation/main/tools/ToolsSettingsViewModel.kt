@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import com.bandwa.openadb.util.CarGateway
 import com.bandwa.openadb.util.HotFixUdisk.fixUdisk
 import com.bandwa.openadb.util.Utils.getSystemProp
+import com.bandwa.openadb.util.tbox.OilTemperatureScale
+import com.bandwa.openadb.util.tbox.TboxRootProxyManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
 
@@ -41,6 +42,57 @@ class ToolsSettingsViewModel @Inject constructor(
 
     init {
         observeGateway()
+        observeRootProxy()
+    }
+
+    /** 维护诊断页进入时启动 root 代理；页面退出由 [onPageHidden] 收尾。 */
+    fun onPageVisible() {
+        TboxRootProxyManager.ensureStarted(context)
+    }
+
+    /** 维护诊断页退出：结束 root 代理并恢复 ADB 原状。 */
+    fun onPageHidden() {
+        TboxRootProxyManager.stopAndRestore(context)
+    }
+
+    // 收集 root 代理状态；油温与冷却液温度只在这两路成功解析时更新，其余情况显示 "--"。
+    private fun observeRootProxy() {
+        viewModelScope.launch {
+            TboxRootProxyManager.state.collect { tboxState ->
+                when (tboxState) {
+                    is TboxRootProxyManager.State.Idle -> Unit
+
+                    is TboxRootProxyManager.State.Starting -> {
+                        _uiState.update {
+                            it.copy(
+                                engineOilTemperature = "--",
+                                coolantTemperature = "--",
+                            )
+                        }
+                    }
+
+                    is TboxRootProxyManager.State.Connected -> {
+                        val frame = tboxState.frame
+                        _uiState.update {
+                            it.copy(
+                                engineOilTemperature = OilTemperatureScale.temperatureText(frame?.oilTempRaw),
+                                coolantTemperature = OilTemperatureScale.temperatureText(frame?.coolantTempRaw),
+                            )
+                        }
+                    }
+
+                    is TboxRootProxyManager.State.Error -> {
+                        Log.d(TAG, "tbox proxy error: ${tboxState.message}")
+                        _uiState.update {
+                            it.copy(
+                                engineOilTemperature = "--",
+                                coolantTemperature = "--",
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override fun onCleared() {

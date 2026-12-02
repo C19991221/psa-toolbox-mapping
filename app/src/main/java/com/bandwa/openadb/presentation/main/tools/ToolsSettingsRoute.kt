@@ -11,11 +11,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -51,6 +53,12 @@ fun ToolsSettingsRoute(
     viewModel: ToolsSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // 机油温度/冷却液温度要临时起 root 代理读 TBOX，只在维护诊断页显示期间运行。
+    DisposableEffect(viewModel) {
+        viewModel.onPageVisible()
+        onDispose { viewModel.onPageHidden() }
+    }
 
     ToolsSettingsScreen(
         uiState = uiState,
@@ -418,6 +426,48 @@ fun ToolsSettingsScreen(
             }
         }
 
+        // 这两项车机属性里没有，只能经 TBOX D-Bus 读取；读不到就显示 "--"（见 TboxRootProxyManager）。
+        // 读取需要提权：进本页会临时开启无线 ADB（若原本没开），离开时恢复原状。
+        Row(modifier = Modifier.padding(top = 32.dp)) {
+            Column {
+                SelectionText(
+                    text = "机油温度",
+                    showInfoButton = true,
+                    infoClickListen = {
+                        appsAnalysisInfo = "通过 TBOX 总线读取机油温度。\n\n" +
+                            "进入本页时会提权读取，读取期间无线 ADB 会被临时开启（原本没开的话），" +
+                            "离开本页会自动关掉并恢复原状；如果此时正在用 USB 连接车机调试，连接会短暂中断。\n\n" +
+                            "显示 \"--\" 表示这台车机没有回数据（可能不是这类车机，或系统没给提权）。"
+                    }
+                )
+
+                Text(
+                    text = uiState.engineOilTemperature,
+                    style = AppTheme.typography.headlineLarge,
+                    color = temperatureColor(uiState.engineOilTemperature)
+                )
+            }
+
+            Column(modifier = Modifier.padding(start = 80.dp)) {
+                SelectionText(
+                    text = "冷却液温度",
+                    showInfoButton = true,
+                    infoClickListen = {
+                        appsAnalysisInfo = "通过 TBOX 总线读取冷却液（水温）温度。\n\n" +
+                            "进入本页时会提权读取，读取期间无线 ADB 会被临时开启（原本没开的话），" +
+                            "离开本页会自动关掉并恢复原状；如果此时正在用 USB 连接车机调试，连接会短暂中断。\n\n" +
+                            "显示 \"--\" 表示这台车机没有回数据（可能不是这类车机，或系统没给提权）。"
+                    }
+                )
+
+                Text(
+                    text = uiState.coolantTemperature,
+                    style = AppTheme.typography.headlineLarge,
+                    color = temperatureColor(uiState.coolantTemperature)
+                )
+            }
+        }
+
         Row(modifier = Modifier.padding(top = 32.dp)) {
             Column {
                 SelectionText(text = "原装车机检测")
@@ -626,4 +676,18 @@ private fun formatSize(bytes: Long): String {
     if (m < 1024) return "$m MB"
     val g = m / 1024
     return "$g GB"
+}
+
+/**
+ * 温度读数上色：把数值取出来比较，"--" 与解析失败的读数一律用普通正文色，
+ * 避免把"读不到"显示成告警色。阈值只用于提示异常，不代表车型限值。
+ */
+@Composable
+private fun temperatureColor(text: String): Color {
+    val value = text.removeSuffix(" ℃").trim().toIntOrNull() ?: return AppTheme.colors.textColorPrimary
+    return when {
+        value >= 120 -> md_theme_dark_surfaceTint
+        value >= 100 -> AppTheme.colors.textColorAccent
+        else -> AppTheme.colors.textColorPrimary
+    }
 }

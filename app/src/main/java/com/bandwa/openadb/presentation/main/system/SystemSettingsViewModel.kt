@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -106,21 +107,36 @@ class SystemSettingsViewModel @Inject constructor(
 
     fun refreshAdbState(checked: Boolean) = viewModelScope.launch {
         val isConnected = isConnectedToWifi(context)
+        // 切换成功与否以命令的真实返回值为准：TBOX 提权读取会临时占用 adbd，
+        // 此时开关动作可能失败，不能让界面显示成已打开。
+        var applied = false
         if (checked) {
             if (isConnected) {
-                ADBControl.openADB()
-                Toast.makeText(context, "已打开无线ADB", Toast.LENGTH_SHORT).show()
+                val error = ADBControl.openADB()
+                applied = error == null
+                Log.w(TAG, "openADB failed: $error")
+                Toast.makeText(
+                    context,
+                    if (applied) "已打开无线ADB" else "打开无线ADB失败：$error",
+                    Toast.LENGTH_SHORT,
+                ).show()
             } else {
                 Toast.makeText(context, "未连接手机热点，开启失败！", Toast.LENGTH_SHORT).show()
             }
         } else {
-            ADBControl.closeADB()
-            Toast.makeText(context, "已关闭无线ADB", Toast.LENGTH_SHORT).show()
+            val error = ADBControl.closeADB()
+            applied = error == null
+            Log.w(TAG, "closeADB failed: $error")
+            Toast.makeText(
+                context,
+                if (applied) "已关闭无线ADB" else "关闭无线ADB失败：$error",
+                Toast.LENGTH_SHORT,
+            ).show()
         }
         _uiState.update {
             it.copy(
-                isAdbSwitchChecked = checked && isConnected,
-                isAdbEnable = checked && isConnected,
+                isAdbSwitchChecked = checked && isConnected && applied,
+                isAdbEnable = checked && isConnected && applied,
             )
         }
     }
@@ -206,5 +222,9 @@ class SystemSettingsViewModel @Inject constructor(
 
     override fun onCleared() {
         context.unregisterReceiver(wifiStateReceiver)
+    }
+
+    companion object {
+        private const val TAG = "SystemSettingsVM"
     }
 }
