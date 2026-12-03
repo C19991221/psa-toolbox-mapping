@@ -3,12 +3,16 @@ package com.bandwa.openadb.presentation.main.tools
 import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -16,9 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +43,7 @@ import com.bandwa.openadb.service.install.CoreComponent
 import com.bandwa.openadb.service.install.PreflightCheck
 import com.bandwa.openadb.util.Utils
 import com.bandwa.openadb.presentation.ui.LiquidProgressDialog
+import com.bandwa.openadb.ui.R as UiR
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -100,6 +107,9 @@ fun ToolsSettingsScreen(
     // 回滚成功和修复成功后都要重算，所以用 tick 触发。
     var corePatched by remember { mutableStateOf(false) }
     var corePatchedTick by remember { mutableStateOf(0) }
+
+    // 车架号默认隐藏
+    var showVin by remember { mutableStateOf(false) }
     LaunchedEffect(corePatchedTick) {
         corePatched = withContext(Dispatchers.IO) { CoreComponent.isPatched(context) }
     }
@@ -493,14 +503,36 @@ fun ToolsSettingsScreen(
                 )
             }
 
-            Column(modifier = Modifier.padding(start = 80.dp)) {
+            // 第三列吃掉剩余宽度，眼睛才能真正贴在这一行的最右边
+            Column(modifier = Modifier.weight(1f).padding(start = 80.dp)) {
                 SelectionText(text = "真实车架号")
 
-                Text(
-                    text = uiState.vinCode,
-                    style = AppTheme.typography.headlineLarge,
-                    color = AppTheme.colors.textColorPrimary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showVin) uiState.vinCode else maskVin(uiState.vinCode),
+                        style = AppTheme.typography.headlineLarge,
+                        color = AppTheme.colors.textColorPrimary
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // 车架号默认隐藏，点这只眼睛才显示。车架号属于车辆身份信息，
+                    // 这一页可能被别人看到（保养、洗车），默认不摆在明面上。
+                    Icon(
+                        modifier = Modifier
+                            .padding(start = 12.dp)
+                            .size(24.dp)
+                            .clickable { showVin = !showVin },
+                        painter = painterResource(
+                            id = if (showVin) UiR.drawable.ic_eye else UiR.drawable.ic_eye_off
+                        ),
+                        tint = AppTheme.colors.textColorSecondary,
+                        contentDescription = if (showVin) "隐藏车架号" else "显示车架号"
+                    )
+                }
             }
         }
 
@@ -690,4 +722,14 @@ private fun temperatureColor(text: String): Color {
         value >= 100 -> AppTheme.colors.textColorAccent
         else -> AppTheme.colors.textColorPrimary
     }
+}
+
+/**
+ * 车架号隐藏态：整串打码，但**保留原长度**，这样点眼睛前后这一行的宽度不跳。
+ * "读取中" / "--" 这类状态文案原样显示，否则用户分不清是没读到还是被打了码。
+ */
+private fun maskVin(vin: String): String {
+    if (vin.isEmpty()) return vin
+    if (vin == "读取中" || vin.startsWith("--")) return vin
+    return "•".repeat(vin.length)
 }
