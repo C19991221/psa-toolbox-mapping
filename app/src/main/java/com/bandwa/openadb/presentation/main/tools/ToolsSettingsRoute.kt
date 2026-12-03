@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -503,24 +502,19 @@ fun ToolsSettingsScreen(
                 )
             }
 
-            // 第三列吃掉剩余宽度，眼睛才能真正贴在这一行的最右边
-            Column(modifier = Modifier.weight(1f).padding(start = 80.dp)) {
+            Column(modifier = Modifier.padding(start = 80.dp)) {
                 SelectionText(text = "真实车架号")
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (showVin) uiState.vinCode else maskVin(uiState.vinCode),
                         style = AppTheme.typography.headlineLarge,
                         color = AppTheme.colors.textColorPrimary
                     )
 
-                    Spacer(modifier = Modifier.weight(1f))
-
                     // 车架号默认隐藏，点这只眼睛才显示。车架号属于车辆身份信息，
                     // 这一页可能被别人看到（保养、洗车），默认不摆在明面上。
+                    // 眼睛紧跟数字摆放（不要 weight 撑开），隔太远不好点也不好找。
                     Icon(
                         modifier = Modifier
                             .padding(start = 12.dp)
