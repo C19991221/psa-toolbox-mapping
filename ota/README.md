@@ -77,6 +77,6 @@ python ota\publish_ota.py --apk app\build\outputs\apk\release\app-release.apk --
 
 - **raw 直链有 CDN 缓存**（约 5 分钟），刚发完立刻在车机上查可能还是旧内容。
 - **单文件 ≤ 100 MB**、仓库建议 ≤ 1 GB。`lasted.apk` 约 2.6 MB，HiCar/CarLife 修复包通常几十 MB，都在范围内。
-- `tools/` 下三个修复包**目前是空的**：手头没有这三个包本体，要等连上车机把已修好的
-  `com.huawei.hicar.demoapp` / `com.baidu.carlifevehicle` / `com.cusc.media` 用 `adb pull` 拉下来才有得传。
-  在补齐之前，这三个按钮会走到「下载失败」，这是预期行为，不是 bug。
+- `tools/hicar/` 与 `tools/carlife/` 已有包；`tools/hicar/citroen/` 与 `tools/mediaplugin/` 仍为空，
+  对应界面入口在代码里是关着的（`MusicSettingsRoute.kt` 的 `SHOW_HICAR_CITROEN` / `SHOW_MEDIA_PLUGIN`），
+  不会走到「下载失败」。详见 `tools/README.md`。
