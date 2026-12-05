@@ -43,6 +43,15 @@ object HiShareNative {
     /** 起 TCP 接收线程（幂等）。 */
     external fun nativeStartReceive(): String
 
+    /**
+     * 开关接收。
+     *
+     * 端口无论如何都绑着（协议层的监视线程不会退出），
+     * 但传 false 之后进来的连接会被直接关掉、不落盘任何文件。
+     * 两个开关都关时必须传 false（用户 m10937 要求「全关就搜不到」）。
+     */
+    external fun nativeSetReceiveEnabled(enabled: Boolean): String
+
     /** 当前在线设备数组（JSON）。 */
     external fun nativePeers(): String
 

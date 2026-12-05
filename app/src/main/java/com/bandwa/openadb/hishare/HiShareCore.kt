@@ -72,6 +72,9 @@ object HiShareCore {
             HiShareNative.nativeSetDeviceType(DEVICE_TYPE_PHONE)
             HiShareNative.nativeStartDiscovery()
             HiShareNative.nativeStartReceive()
+            // 只在这一刻放行：两个开关都关掉时会调 nativeSetReceiveEnabled(false)，
+            // 那之后进来的连接在落盘之前就被丢掉（端口本身由协议层一直绑着）。
+            HiShareNative.nativeSetReceiveEnabled(true)
         }.onFailure { Log.e(TAG, "启动发现/接收失败", it) }
 
         Log.i(TAG, "协议层已就绪，接收目录 ${receiveDir.absolutePath}")
@@ -88,6 +91,8 @@ object HiShareCore {
      */
     @Synchronized
     fun shutdown() {
+        // 先关接收闸门，再清网卡：闸门关了以后哪怕端口还连着，也不会再落盘文件。
+        runCatching { HiShareNative.nativeSetReceiveEnabled(false) }
         runCatching { HiShareNative.nativeSetNics("") }
         runCatching {
             multicastLock?.let { if (it.isHeld) it.release() }
