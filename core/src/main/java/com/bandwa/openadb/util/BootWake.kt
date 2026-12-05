@@ -38,7 +38,7 @@ object BootWake {
         // 先试导出的 Service。
         val cand = servicesOf(pm, pkg)
         if (cand.isNotEmpty()) {
-            val svc = pickService(cand)
+            val svc = pickService(pm, pkg, cand)
             if (svc != null) {
                 return runCatching {
                     val i = Intent().apply {
@@ -79,19 +79,34 @@ object BootWake {
 
     private fun servicesOf(pm: PackageManager, pkg: String): List<ServiceInfo> = runCatching {
         @Suppress("DEPRECATION")
-        pm.getPackageInfo(pkg, PackageManager.GET_SERVICES).services?.filter { it.exported } ?: emptyList()
+        pm.getPackageInfo(pkg, PackageManager.GET_SERVICES).services
+            ?.filter { it.exported && it.enabled }
+            ?: emptyList()
     }.getOrDefault(emptyList())
 
     private fun providersOf(pm: PackageManager, pkg: String) = runCatching {
         @Suppress("DEPRECATION")
         pm.getPackageInfo(pkg, PackageManager.GET_PROVIDERS).providers
-            ?.filter { it.exported && !it.authority.isNullOrEmpty() }
+            ?.filter { it.exported && it.enabled && !it.authority.isNullOrEmpty() }
             ?: emptyList()
     }.getOrDefault(emptyList())
 
-    /** 优先 MediaBrowserService，其次名字像播放器的，最后取任意一个。 */
-    private fun pickService(all: List<ServiceInfo>): ServiceInfo? {
-        all.firstOrNull { it.name.contains("MediaBrowserService") }?.let { return it }
+    /**
+     * 选一个最可能安全启动的服务。
+     *
+     * 优先级与 KeyConfig 那边（已在 408 实车验过）保持一致：
+     * MediaBrowserService 靠 intent-filter 精确匹配（比按类名猜可靠，网易云/QQ音乐都声明了它，
+     * 且它的 onStartCommand 是默认实现，启动不会触发业务逻辑）→ 名字里带播放相关的 → 任意一个。
+     */
+    private fun pickService(pm: PackageManager, pkg: String, all: List<ServiceInfo>): ServiceInfo? {
+        runCatching {
+            val browse = Intent("android.media.browse.MediaBrowserService").setPackage(pkg)
+            @Suppress("DEPRECATION")
+            pm.queryIntentServices(browse, 0)?.forEach { ri ->
+                val si = ri.serviceInfo
+                if (si != null && si.exported && si.enabled) return si
+            }
+        }
         all.firstOrNull { s -> PFX_PLAYER.any { s.name.lowercase().contains(it) } }?.let { return it }
         return all.firstOrNull()
     }

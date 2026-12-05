@@ -33,7 +33,20 @@ class BootReceiver : BroadcastReceiver() {
             val isAutoProjectionEnabled = sharedPrefs.getBoolean("is_auto_projection", false)
             val shouldAutoClearSD = sharedPrefs.getBoolean("shouldAutoClearSD", false)
 
+            // goAsync：不开它的话，onReceive 里起的协程属于「无主工作」，广播一返回进程随时可被回收，
+            // 后台唤醒/自启应用这类要等十几秒的活就会被半路掐掉 —— 这是「开机自启不生效」的头号原因。
+            // 拿到 PendingResult 后 Android 会额外给我们一段执行时间，收工时必须 finish()。
+            val pending = goAsync()
+
+            // 开机链路的现场日志：广播到没到、名单里有几个、走哪条路，全靠这三行。
+            Log.i(
+                "BootReceiver",
+                "boot broadcast ${intent.action}: wakeNoUi=${sharedPrefs.getBoolean("bootWakeNoUi", false)} " +
+                    "apps=${sharedPrefs.getStringSet("bootAutoStartApps", emptySet())?.size ?: 0}"
+            )
+
             CoroutineScope(Dispatchers.IO).launch {
+              try {
                 if (shouldRunUserSh) {
                     ShellUtils.exec("sh /data/data/com.bandwa.openadb/scriptFiles/user.sh")
                 }
@@ -47,7 +60,12 @@ class BootReceiver : BroadcastReceiver() {
                     runCatching { StorageClean.auto(context, "开机") }
                 }
 
-                delay(10000)
+                // 开机自启不等那 10 秒：越早拉起越接近「开机就有」，也避开广播超时。
+                val bootAutoStartApps = sharedPrefs.getStringSet("bootAutoStartApps", emptySet()) ?: emptySet()
+                val wakeNoUi = sharedPrefs.getBoolean("bootWakeNoUi", false)
+                if (bootAutoStartApps.isNotEmpty() && wakeNoUi) {
+                    BootWake.wakeAll(context, bootAutoStartApps)
+                }
 
                 if (shouldRemindCloseAss) {
                     val audioFilesDir = File(context.dataDir, "audioFiles")
@@ -78,12 +96,9 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 }
 
-                val bootAutoStartApps = sharedPrefs.getStringSet("bootAutoStartApps", emptySet()) ?: emptySet()
-                val wakeNoUi = sharedPrefs.getBoolean("bootWakeNoUi", false)
-                if (bootAutoStartApps.isNotEmpty() && wakeNoUi) {
-                    // 后台唤醒：只 startService / 绑一次 ContentProvider，一次界面都不显示。
-                    BootWake.wakeAll(context, bootAutoStartApps)
-                } else if (bootAutoStartApps.isNotEmpty()) {
+                // 只有「要弹界面」的那条路才需要等系统把桌面拉起来，所以 10 秒延时挪到这里。
+                if (bootAutoStartApps.isNotEmpty() && !wakeNoUi) {
+                    delay(10000)
                     for (pkg in bootAutoStartApps.sorted()) {
                         try {
                             val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
@@ -110,6 +125,9 @@ class BootReceiver : BroadcastReceiver() {
                         }
                     }
                 }
+              } finally {
+                pending.finish()
+              }
             }
 
             val mainPrefs = context.getSharedPreferences("com.bandwa.openadb.preferences", Context.MODE_PRIVATE)
