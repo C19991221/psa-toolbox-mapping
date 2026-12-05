@@ -11,7 +11,7 @@
 ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-1.9.25-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-2024.12.01-4285F4?logo=jetpackcompose&logoColor=white)
-![Version](https://img.shields.io/badge/version-5.3.16%20(build%2040)-blue)
+![Version](https://img.shields.io/badge/version-5.3.16%20(build%2041)-blue)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
 
 [功能特性](#功能特性) · [本仓库做了什么](#本仓库做了什么) · [界面预览](#界面预览) · [技术栈](#技术栈) · [项目架构](#项目架构) · [核心机制](#核心机制dex-热补丁) · [快速开始](#快速开始) · [发布与在线更新](#发布与在线更新) · [贡献](#贡献指南) · [License](#license)
@@ -22,7 +22,7 @@
 
 ## 本仓库做了什么
 
-本仓库是在 [bandwa/psa-toolbox](https://github.com/band-wa/psa-toolbox)（GPL-3.0）基础上继续开发的版本，由 **天才大熊猫** 维护并发布，安装包版本串形如 `工具箱开发版5.3.16 (build 40)` —— 大版本只在功能有明显变化时才动，界面微调只递增 build 号，便于与原作者发布的同名版本区分。
+本仓库是在 [bandwa/psa-toolbox](https://github.com/band-wa/psa-toolbox)（GPL-3.0）基础上继续开发的版本，由 **天才大熊猫** 维护并发布，安装包版本串形如 `工具箱开发版5.3.16 (build 41)` —— 大版本只在功能有明显变化时才动，界面微调只递增 build 号，便于与原作者发布的同名版本区分。
 
 在原版之上做的事情只有四类：
 
@@ -244,7 +244,7 @@ python ota/publish_ota.py --apk app/build/outputs/apk/release/app-release.apk \
     --info 更新日志.txt
 
 # 4. 提交推送，raw 直链约 5 分钟生效
-git add ota version.properties && git commit -m "chore(ota): 发布 build 40" && git push
+git add ota version.properties && git commit -m "chore(ota): 发布 build 41" && git push
 ```
 
 版本号**不用手写**：`version.properties` 里的 `marketing` / `build` 是唯一真源，

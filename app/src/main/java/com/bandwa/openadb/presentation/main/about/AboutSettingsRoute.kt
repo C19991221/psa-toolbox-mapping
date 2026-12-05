@@ -231,9 +231,16 @@ fun AboutSettingsScreen(
         )
 
         // 版权行与致谢：原版字面量照抄（§5(b) 保留版权声明）。
+        // 版本号单独一行，版权行前面写明「这是原作者的」—— 别让人以为版权归这个版本。
         Text(
             modifier = Modifier.padding(top = 15.dp),
-            text = "${uiState.appVersionName} | ${LegalNotices.COPYRIGHT}\n" + LegalNotices.THANKS,
+            text = uiState.appVersionName,
+            style = AppTheme.typography.bodyMedium,
+            color = AppTheme.colors.textColorSecondary
+        )
+        Text(
+            modifier = Modifier.padding(top = 4.dp),
+            text = "原项目版权：" + LegalNotices.COPYRIGHT + "\n" + LegalNotices.THANKS,
             style = AppTheme.typography.bodyMedium,
             color = AppTheme.colors.textColorSecondary
         )
