@@ -134,8 +134,8 @@ object HiShareIntake {
                 HiSharePump.notifyUser(app, "安装失败", result.reason)
             }
         }
-        // 安装器已经把内容读进会话了，暂存文件可以立刻删。
-        runCatching { staged.delete() }
+        // 暂存文件**不在这里删**：回执可能失败，需要拿它走 pm 兜底。
+        // 由 HiSharePump 的回执分支统一删（成功/兜底/彻底失败三条路都会删）。
     }
 
     private fun setWallpaper(app: Context, f: File, sizeText: String) {

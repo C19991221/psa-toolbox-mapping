@@ -27,9 +27,33 @@ object HiShareInstall {
      */
     const val RESULT_ACTION = Utils.ACTION_INSTALL_COMMIT + ".hishare"
 
+    /** 回执里带上暂存 APK 的绝对路径，供 pm 兜底用。 */
+    const val EXTRA_STAGED = "psa_staged_apk"
+
     sealed interface Result {
         data class Ok(val packageName: String) : Result
         data class Failed(val reason: String) : Result
+    }
+
+    /**
+     * 兜底：直接走 `pm install -r`。
+     *
+     * `PackageInstaller` 在部分定制固件上会先做一次「是否允许安装」的检查，
+     * 拿不到就回 `INSTALL_FAILED_ABORTED: User rejected permissions`（手机上实测）。
+     * 这时改用 shell 的 pm：我们是 `android.uid.system`，pm 以 system uid 跑，
+     * 走的是 PackageManagerService 的 installd 直通路径，不受那层检查约束。
+     *
+     * @return null 成功；否则失败原因
+     */
+    private fun pmInstall(apk: File): String? {
+        val r = runCatching {
+            com.bandwa.openadb.util.ShellUtils.execArgs(listOf("pm", "install", "-r", apk.absolutePath))
+        }.getOrNull() ?: return "pm 调用失败"
+        val out = r.output.trim()
+        Log.i(TAG, "pm install exit=${r.exitCode} out=$out")
+        // pm 的失败也是 exit 0，只能看输出里有没有 Success
+        return if (r.isSuccess && out.contains("Success")) null
+        else out.lineSequence().lastOrNull { it.isNotBlank() } ?: "pm install 没有输出"
     }
 
     /**
@@ -64,6 +88,8 @@ object HiShareInstall {
                 val intent = Intent(action)
                     .setPackage(app.packageName)
                     .putExtra(HiSharePump.EXTRA_PKG_NAME, expectedPkg.orEmpty())
+                    // 把暂存路径带进回执：万一 PackageInstaller 被拦，接收器要拿它走 pm 兜底。
+                    .putExtra(EXTRA_STAGED, apk.absolutePath)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 val pending = PendingIntent.getBroadcast(
                     app, sessionId, intent, flags
@@ -85,4 +111,29 @@ object HiShareInstall {
     /** 安装回执的 action 前缀，供接收器匹配。 */
     fun isInstallResultAction(action: String?): Boolean =
         action != null && action.startsWith(Utils.ACTION_INSTALL_COMMIT)
+
+    /**
+     * 回执兜底：`PackageInstaller` 这条路走不通时，用 `pm install -r` 再试一次。
+     *
+     * 只在**确认失败**（STATUS_FAILURE / 各种 ABORTED）时调用；
+     * 成功、待用户确认都不该走这里。
+     *
+     * @return 成功返回 true
+     */
+    fun fallbackInstall(context: Context, stagedPath: String?): Boolean {
+        if (stagedPath.isNullOrBlank()) return false
+        val apk = File(stagedPath)
+        if (!apk.isFile || apk.length() < 1024L) return false
+        val app = context.applicationContext
+        val err = pmInstall(apk)
+        runCatching { apk.delete() }
+        if (err == null) {
+            HiShareLog.write(app, "install", "pm 兜底安装成功 ${apk.name}")
+            HiSharePump.notifyUser(app, "安装完成", "已安装，安装包已删除")
+            return true
+        }
+        HiShareLog.write(app, "install", "pm 兜底也失败：$err")
+        HiSharePump.notifyUser(app, "安装失败", err)
+        return false
+    }
 }
