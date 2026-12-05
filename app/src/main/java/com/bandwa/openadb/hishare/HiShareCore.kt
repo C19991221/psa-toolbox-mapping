@@ -78,9 +78,17 @@ object HiShareCore {
         return true
     }
 
-    /** 关闭：释放组播锁。native 线程没有 stop 接口，只能随进程退出。 */
+    /**
+     * 关闭：让协议层闭嘴。
+     *
+     * Rust 侧没有 stop 接口，发现线程与接收线程都是死循环、随进程退出才结束。
+     * 但发现线程每轮广播前都会重新取一次网卡列表（`net::lans()`），
+     * 所以**把网卡清空**就等于「不再对外广播」——手机列表里过一会儿就看不到这台车机。
+     * 这必须在 `ready = false` 之前调，因为 refreshNics 会判 ready。
+     */
     @Synchronized
     fun shutdown() {
+        runCatching { HiShareNative.nativeSetNics("") }
         runCatching {
             multicastLock?.let { if (it.isHeld) it.release() }
         }

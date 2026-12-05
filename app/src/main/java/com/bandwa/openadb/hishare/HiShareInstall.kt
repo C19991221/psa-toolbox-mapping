@@ -61,7 +61,9 @@ object HiShareInstall {
                     }
                 }
                 val action = RESULT_ACTION
-                val intent = Intent(action).setPackage(app.packageName)
+                val intent = Intent(action)
+                    .setPackage(app.packageName)
+                    .putExtra(HiSharePump.EXTRA_PKG_NAME, expectedPkg.orEmpty())
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 val pending = PendingIntent.getBroadcast(
                     app, sessionId, intent, flags

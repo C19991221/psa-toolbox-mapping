@@ -128,14 +128,11 @@ class AppsViewModel @Inject constructor(
         _uiState.update { it.copy(scanning = true) }
         try {
             val rows = withContext(Dispatchers.IO) { AppManage.scan(context) }
-            _uiState.update { it.copy(rows = AppManage.sort(rows, it.sort)) }
+            // 用户 m10990：排序按钮去掉，固定按名称排。
+            _uiState.update { it.copy(rows = AppManage.sort(rows, AppManage.Sort.NAME)) }
         } finally {
             _uiState.update { it.copy(scanning = false) }
         }
-    }
-
-    fun setSort(by: AppManage.Sort) {
-        _uiState.update { it.copy(sort = by, rows = AppManage.sort(it.rows, by)) }
     }
 
     /** 清缓存（[cacheOnly]=true）或清数据。 */
@@ -250,43 +247,30 @@ class AppsViewModel @Inject constructor(
     // ---- 华为分享接收 ----
 
     /**
-     * 开关。打开时除了写标志，还要把前台服务拉起来——
-     * 协议层（UDP 发现 + TCP 接收）跑在服务里，app 界面退出后仍要能被搜到。
+     * 两个开关分开写：收 APK 会装东西，收图片只换壁纸，后果差得远。
+     *
+     * 任一开关打开都要把前台服务拉起来——协议层（UDP 发现 + TCP 接收）跑在服务里，
+     * app 界面退出后仍要能被搜到；两个都关掉才停服务、不再广播。
      */
-    fun setHiShare(on: Boolean) {
-        val ok = HiShareSwitch.setOn(context, on)
-        if (!ok) {
-            Toast.makeText(context, "开关写不进去，请重试", Toast.LENGTH_SHORT).show()
-        }
+    fun setHiShareApk(on: Boolean) {
+        val ok = HiShareSwitch.setApkOn(context, on)
+        if (!ok) Toast.makeText(context, "开关写不进去，请重试", Toast.LENGTH_SHORT).show()
         refreshHiShare()
     }
 
-    fun toggleHiShareExpanded() {
-        _uiState.update { it.copy(hiShareExpanded = !it.hiShareExpanded) }
-    }
-
-    fun clearHiShareRecords() {
-        HiSharePump.clear()
+    fun setHiShareImage(on: Boolean) {
+        val ok = HiShareSwitch.setImageOn(context, on)
+        if (!ok) Toast.makeText(context, "开关写不进去，请重试", Toast.LENGTH_SHORT).show()
         refreshHiShare()
     }
 
-    /** 把协议层日志 + App 判定日志打成一份文本，Toast 出路径方便用户发回来。 */
-    fun exportHiShareLog() = viewModelScope.launch {
-        val file = withContext(Dispatchers.IO) { HiShareLog.exportToFile(context) }
-        Toast.makeText(
-            context,
-            if (file != null) "诊断日志已保存：${file.absolutePath}" else "导出失败，请重试",
-            Toast.LENGTH_LONG,
-        ).show()
-    }
-
-    /** 页面打开/切回来时刷一次：开关状态、协议层是否就绪、最近的记录。 */
+    /** 页面打开/切回来时刷一次：两个开关的状态、协议层是否就绪。 */
     fun refreshHiShare() {
         _uiState.update {
             it.copy(
-                hiShareOn = HiShareSwitch.isOn(context),
+                hiShareApkOn = HiShareSwitch.apkOn(context),
+                hiShareImageOn = HiShareSwitch.imageOn(context),
                 hiShareReady = HiShareCore.isReady,
-                hiShareRecent = HiSharePump.snapshot(),
             )
         }
     }

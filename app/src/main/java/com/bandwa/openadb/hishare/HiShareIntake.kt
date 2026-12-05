@@ -1,0 +1,125 @@
+package com.bandwa.openadb.hishare
+
+import android.content.Context
+import android.graphics.Point
+import android.os.Build
+import android.util.Log
+import java.io.File
+
+/**
+ * 收到文件后按开关分流：
+ * - 收 APK 开着且是 .apk → 校验、静默安装，装完删包
+ * - 收图片开着且是图片 → 解码后设成壁纸，设完删图（壁纸本身留在固定路径）
+ * - 都不匹配 → 直接删，不留垃圾
+ *
+ * 用户 m10937：只要能装 APK 和换壁纸，不要记录、不要导出日志。
+ */
+object HiShareIntake {
+    private const val TAG = "HiShareIntake"
+
+    fun handle(app: Context, path: String) {
+        val f = File(path)
+        if (!f.isFile) {
+            HiShareLog.write(app, "file", "落盘文件不存在：$path")
+            return
+        }
+        val sizeText = HiSharePump.formatSize(f.length())
+        val name = f.name
+        val isApk = name.endsWith(".apk", ignoreCase = true)
+        val isImage = HiShareWallpaper.isImage(name)
+
+        when {
+            isApk && HiShareSwitch.apkOn(app) -> installApk(app, f, sizeText)
+            isImage && HiShareSwitch.imageOn(app) -> setWallpaper(app, f, sizeText)
+            else -> {
+                // 开关没开（或类型不对）就删掉，别占车机那点存储。
+                val why = when {
+                    isApk -> "接收开关没打开，APK 已丢弃"
+                    isImage -> "壁纸开关没打开，图片已丢弃"
+                    else -> "只接收 APK 和图片，其它文件已丢弃"
+                }
+                HiShareLog.write(app, "file", "$why：$name ($sizeText)")
+                runCatching { f.delete() }
+                HiSharePump.pushSkipped(name, sizeText, why)
+            }
+        }
+    }
+
+    private fun installApk(app: Context, f: File, sizeText: String) {
+        HiShareLog.write(app, "apk", "收到 $f.name ($sizeText)")
+        val problem = HiShareApkCheck.verify(f)
+        if (problem != null) {
+            HiShareLog.write(app, "verify", "校验不通过：$problem")
+            HiSharePump.pushFailed(f.name, sizeText, problem)
+            HiSharePump.notifyUser(app, "安装包不完整", problem)
+            runCatching { f.delete() }
+            return
+        }
+
+        val desc = HiShareApkCheck.describe(app, f)
+        val pkg = runCatching {
+            @Suppress("DEPRECATION")
+            app.packageManager.getPackageArchiveInfo(f.absolutePath, 0)?.packageName
+        }.getOrNull()
+
+        // 复制到私有目录再装：外部目录在安装期间可能被拿走。
+        val staged = File(app.cacheDir, "hishare_${System.currentTimeMillis()}.apk")
+        val copyOk = runCatching {
+            f.inputStream().use { input -> staged.outputStream().use { input.copyTo(it) } }
+            true
+        }.getOrDefault(false)
+        if (!copyOk) {
+            HiSharePump.pushFailed(f.name, sizeText, "复制到私有目录失败")
+            runCatching { f.delete() }
+            return
+        }
+        // 原文件马上删：装的是私有目录那份，外面这份留着只是占空间。
+        runCatching { f.delete() }
+
+        HiSharePump.pushInstalling(f.name, sizeText, desc)
+        when (val result = HiShareInstall.install(app, staged, pkg)) {
+            is HiShareInstall.Result.Ok -> {
+                HiShareLog.write(app, "install", "已提交安装 ${result.packageName}")
+                HiSharePump.notifyUser(app, "正在安装", desc.ifEmpty { f.name })
+            }
+            is HiShareInstall.Result.Failed -> {
+                HiShareLog.write(app, "install", "提交失败 ${result.reason}")
+                HiSharePump.pushFailed(f.name, sizeText, result.reason)
+                HiSharePump.notifyUser(app, "安装失败", result.reason)
+            }
+        }
+        // 安装器已经把内容读进会话了，暂存文件可以立刻删。
+        runCatching { staged.delete() }
+    }
+
+    private fun setWallpaper(app: Context, f: File, sizeText: String) {
+        HiShareLog.write(app, "wallpaper", "收到 ${f.name} ($sizeText)")
+        HiSharePump.pushInstalling(f.name, sizeText, "正在设为壁纸")
+        val (w, h) = screenSize(app)
+        val problem = HiShareWallpaper.apply(app, f, w, h)
+        // 不管成功失败，原图都删掉 —— 成功的话壁纸已经另存到固定路径了。
+        runCatching { f.delete() }
+        if (problem == null) {
+            HiShareLog.write(app, "wallpaper", "已设为壁纸")
+            HiSharePump.pushInstalled(f.name, sizeText, "已设为车机壁纸")
+            HiSharePump.notifyUser(app, "壁纸已更新", "桌面正在重新加载")
+        } else {
+            HiShareLog.write(app, "wallpaper", "设置失败：$problem")
+            HiSharePump.pushFailed(f.name, sizeText, problem)
+            HiSharePump.notifyUser(app, "壁纸设置失败", problem)
+        }
+    }
+
+    private fun screenSize(context: Context): Pair<Int, Int> {
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val b = wm.currentWindowMetrics.bounds
+            b.width() to b.height()
+        } else {
+            val p = Point()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealSize(p)
+            p.x to p.y
+        }
+    }
+}
