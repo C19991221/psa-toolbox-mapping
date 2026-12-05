@@ -91,6 +91,10 @@ object HiSharePump {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                HiShareLog.write(
+                    app, "install",
+                    "系统要求用户确认，已拉起确认界面（包=$pkgName，界面=${confirm != null}）",
+                )
                 if (confirm != null) {
                     runCatching {
                         confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
