@@ -109,6 +109,9 @@ object HiShareIntake {
         }.getOrNull()
 
         // 复制到私有目录再装：外部目录在安装期间可能被拿走。
+        // 顺手清掉之前残留的暂存包：安装失败/超时那条路不会再回来删它，
+        // 一份 15 MB，攒几次就把 cache 撑满了（用户 m10937 明确要「节省空间」）。
+        slowCleanStaged(app)
         val staged = File(app.cacheDir, "hishare_${System.currentTimeMillis()}.apk")
         val copyOk = runCatching {
             f.inputStream().use { input -> staged.outputStream().use { input.copyTo(it) } }
@@ -153,6 +156,30 @@ object HiShareIntake {
             HiShareLog.write(app, "wallpaper", "设置失败：$problem")
             HiSharePump.pushFailed(f.name, sizeText, problem)
             HiSharePump.notifyUser(app, "壁纸设置失败", problem)
+        }
+    }
+
+    /**
+     * 清掉上次没删成的暂存包。
+     *
+     * 正常路径由回执删，但安装会话被系统丢弃 / 用户一直不点确认时不会走到回执，
+     * 文件就永远留在 cache 里。这里按「不是当前这一秒的」判断太脆，
+     * 直接删 10 分钟前的更稳（安装本身只花几秒）。
+     */
+    private fun slowCleanStaged(app: Context) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            app.cacheDir?.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.startsWith("hishare_") && f.name.endsWith(".apk")) {
+                    if (now - f.lastModified() > 10 * 60 * 1000L) {
+                        val freed = f.length()
+                        if (f.delete()) {
+                            val freedText = HiSharePump.formatSize(freed)
+                            HiShareLog.write(app, "clean", "清掉遗留暂存包 ${f.name}（$freedText）")
+                        }
+                    }
+                }
+            }
         }
     }
 
