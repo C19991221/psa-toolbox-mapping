@@ -30,6 +30,7 @@ import com.bandwa.openadb.receiver.CarlifeBroadcastSender
 import com.bandwa.openadb.receiver.HicarBroadcastReceiver
 import com.bandwa.openadb.receiver.HicarBroadcastSender
 import com.bandwa.openadb.util.AutoClean
+import com.bandwa.openadb.util.BootWake
 import com.bandwa.openadb.util.CarGateway
 import com.bandwa.openadb.service.ToolBoxServiceWrapper.Companion.ACTION_START_PROXY_AIR_CONDITION
 import com.bandwa.openadb.service.ToolBoxServiceWrapper.Companion.ACTION_STOP_PROXY_AIR_CONDITION
@@ -310,6 +311,13 @@ class PSAToolBoxService : Service() {
                     HvacAccessibilityHelper.disable(this@PSAToolBoxService)
                 }
 
+                // 开机自启的兜底通路。
+                // 我们的 BootReceiver 只收系统上电广播，广播里起的协程随时可能被系统回收；
+                // 而「注入的 misc 在开机时拉起本服务」（psaBoot）这条路已经在 408 实车验过。
+                // 所以服务启动时也判一次：系统刚开机（运行不足窗口期）就把名单按后台方式拉起来。
+                runCatching { runBootWakeIfJustBooted() }
+                    .onFailure { Log.w(Utils.SERVICE_TAG, "bootWake fallback failed: ${it.message}") }
+
                 withContext(Dispatchers.Main) {
                     val hicarIntentFilter = IntentFilter()
                     hicarIntentFilter.addAction("Musichelper.HicarStop")
@@ -334,6 +342,29 @@ class PSAToolBoxService : Service() {
         } catch (e: Exception) {
             Log.d(Utils.SERVICE_TAG, "Init failed. ${e.message.toString()}")
         }
+    }
+
+    /**
+     * 开机自启兜底：系统刚开机时把名单按「不进界面」的方式拉起来一次。
+     *
+     * 判据用 [SystemClock.elapsedRealtime]（开机后的毫秒数），不依赖任何广播或时间戳文件：
+     * 服务只要在开机窗口期内起来，就认为这次是开机拉起的。同一个开机周期只跑一次。
+     *
+     * 只处理勾了「不进界面」的名单 —— 要弹界面那条路必须由 BootReceiver 在系统上电后做。
+     */
+    private fun runBootWakeIfJustBooted() {
+        if (SystemClock.elapsedRealtime() > BOOT_WAKE_WINDOW_MS) return
+        val mainPrefs = getSharedPreferences("MyPrefs", MODE_PRIVATE)
+        val apps = mainPrefs.getStringSet("bootAutoStartApps", emptySet()) ?: emptySet()
+        if (apps.isEmpty() || !mainPrefs.getBoolean("bootWakeNoUi", false)) return
+
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val bootMark = SystemClock.elapsedRealtime() / BOOT_WAKE_DEDUPE_MS
+        if (prefs.getLong(KEY_BOOT_WAKE_DONE, -1L) == bootMark) return
+        prefs.edit().putLong(KEY_BOOT_WAKE_DONE, bootMark).apply()
+
+        Log.i(Utils.SERVICE_TAG, "bootWake fallback: ${apps.size} 个应用，开机 ${SystemClock.elapsedRealtime()} ms")
+        BootWake.wakeAll(this, apps)
     }
 
     private fun startFuelMonitor() {
@@ -950,6 +981,12 @@ class PSAToolBoxService : Service() {
         private const val KEY_FUEL_LAST_FILL_AT = "fuel_last_fill_at"
 
         private const val KEY_FUEL_REF_LOW = "fuel_ref_low"
+
+        // 开机自启兜底：系统运行不足 BOOT_WAKE_WINDOW_MS 就认为还在开机期，
+        // 服务一起来就把「不进界面」的名单按后台方式拉一遍（同一开机周期只跑一次）。
+        private const val KEY_BOOT_WAKE_DONE = "boot_wake_done"
+        private const val BOOT_WAKE_WINDOW_MS = 5 * 60 * 1000L
+        private const val BOOT_WAKE_DEDUPE_MS = 60 * 1000L
 
         private const val AVM_CMD_OFF = 1
         private const val AVM_SOURCE_LAUNCHER = 1
