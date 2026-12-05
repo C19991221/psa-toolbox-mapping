@@ -34,7 +34,13 @@ object HiShareWallpaper {
      *
      * @return null 表示成功；否则是给用户看的原因。
      */
-    fun apply(context: Context, source: File, screenWidth: Int, screenHeight: Int): String? {
+    fun apply(
+        context: Context,
+        source: File,
+        screenWidth: Int,
+        screenHeight: Int,
+        cacheDir: File? = null,
+    ): String? {
         if (!source.isFile || source.length() < 1024L) return "图片读不出来（文件太小）"
 
         // 先只读尺寸，算出采样率，避免把一张 6000×4000 的原图整个读进内存。
@@ -53,7 +59,7 @@ object HiShareWallpaper {
             .getOrNull() ?: return "图片解码失败，可能格式不受支持"
 
         // ---- 路径 1：写注入桌面认的那个文件 ----
-        val fileError = writeLauncherFile(decoded)
+        val fileError = writeLauncherFile(decoded, cacheDir)
 
         // ---- 路径 2：系统壁纸接口（需要 SET_WALLPAPER 权限）----
         val systemError = runCatching {
@@ -92,7 +98,7 @@ object HiShareWallpaper {
      *    手机上 mkdirs() 会静默失败，实测报 ENOENT）；
      * ③ 还写不进去就 shell `cp` 一份 —— 走 system uid 的文件系统路径。
      */
-    private fun writeLauncherFile(decoded: android.graphics.Bitmap): String? {
+    private fun writeLauncherFile(decoded: android.graphics.Bitmap, cacheDir: File?): String? {
         val target = File(WALLPAPER_PATH)
 
         fun directWrite(): String? = runCatching {
@@ -116,9 +122,9 @@ object HiShareWallpaper {
         val second = directWrite()
         if (second == null) return null
 
-        // ③ 最后退到 shell cp：先写私有目录，再让 system uid 拷过去。
+        // ③ 最后退到 shell cp：先写进应用自己的 cache（一定有写权限），再让 uid system 拷过去。
         val viaShell = runCatching {
-            val tmp = File(target.parentFile ?: File("/data/local/tmp"), ".hishare_wall.png")
+            val tmp = File(cacheDir ?: return@runCatching "没有 cacheDir", "hishare_wall.png")
             tmp.outputStream().use { out ->
                 decoded.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
             }

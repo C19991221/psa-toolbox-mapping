@@ -142,7 +142,7 @@ object HiShareIntake {
         HiShareLog.write(app, "wallpaper", "收到 ${f.name} ($sizeText)")
         HiSharePump.pushInstalling(f.name, sizeText, "正在设为壁纸")
         val (w, h) = screenSize(app)
-        val problem = HiShareWallpaper.apply(app, f, w, h)
+        val problem = HiShareWallpaper.apply(app, f, w, h, app.cacheDir)
         // 不管成功失败，原图都删掉 —— 成功的话壁纸已经另存到固定路径了。
         runCatching { f.delete() }
         if (problem == null) {
