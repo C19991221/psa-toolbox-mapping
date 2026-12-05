@@ -59,7 +59,7 @@ object HiShareWallpaper {
             .getOrNull() ?: return "图片解码失败，可能格式不受支持"
 
         // ---- 路径 1：写注入桌面认的那个文件 ----
-        val fileError = writeLauncherFile(decoded, cacheDir)
+        val fileError = writeLauncherFile(decoded, cacheDir, context.packageName)
 
         // ---- 路径 2：系统壁纸接口（需要 SET_WALLPAPER 权限）----
         val systemError = runCatching {
@@ -98,8 +98,16 @@ object HiShareWallpaper {
      *    手机上 mkdirs() 会静默失败，实测报 ENOENT）；
      * ③ 还写不进去就 shell `cp` 一份 —— 走 system uid 的文件系统路径。
      */
-    private fun writeLauncherFile(decoded: android.graphics.Bitmap, cacheDir: File?): String? {
+    private fun writeLauncherFile(decoded: android.graphics.Bitmap, cacheDir: File?, packageName: String): String? {
         val target = File(WALLPAPER_PATH)
+
+        // ① 先把存储权限补上：车机是 uid system，pm grant 一定成功；
+        //    手机上这条会失败（普通应用没这个权限），但不影响后面走系统壁纸接口。
+        runCatching {
+            com.bandwa.openadb.util.ShellUtils.exec(
+                "pm grant $packageName android.permission.WRITE_EXTERNAL_STORAGE"
+            )
+        }
 
         fun directWrite(): String? = runCatching {
             target.parentFile?.mkdirs()
