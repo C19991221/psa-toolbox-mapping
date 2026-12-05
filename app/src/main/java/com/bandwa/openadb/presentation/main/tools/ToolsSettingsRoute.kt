@@ -583,8 +583,6 @@ fun ToolsSettingsScreen(
 
         DiagReportSection(topPad = 24.dp)
 
-        BootWifiSection(topPad = 24.dp)
-
         // 「与风险操作」去掉了：原来这段里唯一的风险项是工程模式入口，
         // 2026-11-16 已搬到「专家模式」页最底下，这里只剩工具箱自己的修复。
         SectionTitle(modifier = Modifier.padding(top = 40.dp), text = "工具箱")

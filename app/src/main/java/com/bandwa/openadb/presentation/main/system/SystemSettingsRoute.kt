@@ -44,6 +44,7 @@ import com.bandwa.openadb.presentation.ui.PSAHelperThemePreview
 import com.bandwa.openadb.presentation.ui.shapes
 import com.bandwa.openadb.preview.CombinedThemePreviews
 import com.bandwa.openadb.util.OpenSysSetting.openSystemSettings
+import com.bandwa.openadb.util.PsaExt
 import com.bandwa.openadb.util.Utils
 import com.bandwa.openadb.util.Utils.getSystemProp
 import com.bandwa.openadb.util.Utils.setSystemProp
@@ -87,6 +88,10 @@ fun SystemSettingsScreen(
     }
 
     var showInfoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    // 开机自动开 WiFi：写的是系统属性 persist.psa.boot.wifi，由 com.cusc.misc 的 psaBoot 执行，
+    // 所以它不是本应用的 SharedPreferences，改完直接读回属性自证。
+    var bootWifi by remember { mutableStateOf(PsaExt.bootWifiOn()) }
 
     val localIpAddress = remember(uiState.isAdbEnable) {
         if (uiState.isAdbEnable) Utils.getLocalIpAddress() else ""
@@ -147,6 +152,33 @@ fun SystemSettingsScreen(
                     else -> "车机IP地址:  $localIpAddress"
                 },
                 onCheckedChange = changeAdbState
+            )
+
+            // 2026-12-05 用户要求：开机自动开 WiFi 从「维护诊断」搬到系统设置，放在无线ADB下面。
+            // 逻辑与原来一致（写 persist.psa.boot.wifi，由公共服务的 psaBoot 执行），只是位置变了。
+            SelectionText(
+                modifier = Modifier
+                    .padding(top = 32.dp)
+                    .wrapContentSize(),
+                text = "开机自动打开 WiFi",
+                showInfoButton = true,
+                infoClickListen = {
+                    showInfoDialog = "功能说明" to "1. 车机每次开机时自动打开 WiFi 开关\n\n" +
+                            "2. 关掉后开机不再动 WiFi，保持车机自己记住的状态"
+                }
+            )
+            SwitchGroup(
+                check = bootWifi,
+                title = "开机时自动打开 WiFi",
+                onCheckedChange = { on ->
+                    if (PsaExt.setBootWifi(on)) {
+                        bootWifi = on
+                        Toast.makeText(context, if (on) "已开启" else "已关闭", Toast.LENGTH_SHORT).show()
+                    } else {
+                        bootWifi = PsaExt.bootWifiOn()
+                        Toast.makeText(context, "这台车机不允许写这个属性", Toast.LENGTH_SHORT).show()
+                    }
+                }
             )
 
             SelectionText(

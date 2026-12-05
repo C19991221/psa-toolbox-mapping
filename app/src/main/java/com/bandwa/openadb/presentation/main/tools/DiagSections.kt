@@ -372,30 +372,6 @@ fun StorageCleanSection(topPad: Dp = 32.dp) {
 }
 
 @Composable
-fun BootWifiSection(topPad: Dp = 32.dp) {
-    val context = LocalContext.current
-    var bootWifi by remember { mutableStateOf(PsaExt.bootWifiOn()) }
-
-    SelectionText(modifier = Modifier.padding(top = topPad), text = "开机行为")
-
-    SwitchGroup(
-        modifier = Modifier.padding(top = 8.dp),
-        check = bootWifi,
-        title = "开机自动打开 WiFi",
-        description = "由公共服务的开机动作执行；关掉后开机不再动 WiFi 开关",
-        onCheckedChange = { on ->
-            if (PsaExt.setBootWifi(on)) {
-                bootWifi = on
-                Toast.makeText(context, if (on) "已开启" else "已关闭", Toast.LENGTH_SHORT).show()
-            } else {
-                bootWifi = PsaExt.bootWifiOn()
-                Toast.makeText(context, "这台车机不允许写这个属性", Toast.LENGTH_SHORT).show()
-            }
-        },
-    )
-}
-
-@Composable
 fun DiagReportSection(topPad: Dp = 32.dp) {
     val context = LocalContext.current
     var summary by remember { mutableStateOf("") }
