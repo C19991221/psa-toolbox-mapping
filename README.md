@@ -11,7 +11,7 @@
 ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-1.9.25-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-2024.12.01-4285F4?logo=jetpackcompose&logoColor=white)
-![Version](https://img.shields.io/badge/version-5.3.16%20(build%2061)-blue)
+![Version](https://img.shields.io/badge/version-5.3.16%20(build%2062)-blue)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
 
 [功能特性](#功能特性) · [本仓库做了什么](#本仓库做了什么) · [界面预览](#界面预览) · [技术栈](#技术栈) · [项目架构](#项目架构) · [核心机制](#核心机制dex-热补丁) · [快速开始](#快速开始) · [发布与在线更新](#发布与在线更新) · [贡献](#贡献指南) · [License](#license)
