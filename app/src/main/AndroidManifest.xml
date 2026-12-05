@@ -9,7 +9,7 @@
         tools:ignore="ProtectedPermissions" />
     <!--
         华为分享接收端要用 PackageInstaller 静默安装收到的 APK。
-        光有 sharedUserId="android.uid.system" 不够，PackageInstaller 会先查这个权限
+        光靠系统级共享 uid 不够，PackageInstaller 会先查这个权限
         （手机上实测没有它就回 INSTALL_FAILED_ABORTED: User rejected permissions）。
     -->
     <uses-permission android:name="android.permission.INSTALL_PACKAGES"
