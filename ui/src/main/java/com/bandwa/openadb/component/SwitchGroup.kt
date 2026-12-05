@@ -1,11 +1,15 @@
 package com.bandwa.openadb.component
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,13 +25,25 @@ fun SwitchGroup(
     description: String? = null,
     onCheckedChange: (Boolean) -> Unit = {}
 ) {
+    // 整行可点：车机上 54×32dp 的开关本体太好点歪，而「点标题文字没反应」是最常见的挫败点。
+    // 关闭时不给点击（isEnable=false），水波纹也不画，视觉上就是"点不动"。
     Row(
-        modifier = modifier.wrapContentSize(),
+        modifier = modifier
+            .wrapContentSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = if (isEnable) ripple(color = AppTheme.colors.colorBrand) else null,
+                enabled = isEnable,
+            ) {
+                onCheckedChange(!check)
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
         SquareSwitch(
             isSelect = check,
             isEnable = isEnable,
+            // 点击交给外层 Row 统一处理，开关本体只负责显示。
+            interactive = false,
             onCheckedChange = onCheckedChange
         )
         Column(modifier = Modifier.padding(start = 16.dp)) {

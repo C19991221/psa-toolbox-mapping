@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bandwa.openadb.component.PageTitle
+import com.bandwa.openadb.component.SectionTitle
 import com.bandwa.openadb.component.SelectionText
 import com.bandwa.openadb.component.TextButton
 import com.bandwa.openadb.presentation.ui.AppTheme
@@ -114,6 +115,11 @@ fun AppsSettingsScreen(
     ) {
         PageTitle(text = "音乐助手")
 
+        SectionTitle(
+            modifier = Modifier.padding(top = 20.dp),
+            text = "方控状态",
+        )
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "第三方音乐方控运行中 [方向盘右滚轮上拨为上一曲，下拨为下一曲，按下为播放/暂停]",
@@ -128,9 +134,14 @@ fun AppsSettingsScreen(
             )
         }
 
-        SelectionText(
+        SectionTitle(
             modifier = Modifier.padding(top = 32.dp),
-            text = "修复Hicar/Carlife方控",
+            text = "修复方控",
+        )
+
+        SelectionText(
+            modifier = Modifier.padding(top = 16.dp),
+            text = "修复前请先确认车机已安装 Hicar 或 Carlife",
             showInfoButton = true,
             infoClickListen = {
                 infoDialogContent = "点击后会自动下载修复了方控和解锁60帧版本的原厂修改版Hicar/Carlife" +

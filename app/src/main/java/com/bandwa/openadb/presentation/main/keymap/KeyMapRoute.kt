@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bandwa.openadb.component.PageTitle
+import com.bandwa.openadb.component.SectionTitle
 import com.bandwa.openadb.component.SelectionText
 import com.bandwa.openadb.component.SwitchGroup
 import com.bandwa.openadb.presentation.dialog.AppPickDialog
@@ -80,7 +81,13 @@ fun KeyMapScreen(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
+                // 引入 L2 分组标题：原来整页只有页面标题，下面就是说明与卡片，
+                // 一屏看过去分不清哪段是"在讲什么"。
                 PageTitle(text = "按键映射")
+                SectionTitle(
+                    modifier = Modifier.padding(top = 20.dp),
+                    text = "功能键映射",
+                )
                 Text(
                     modifier = Modifier.padding(bottom = 8.dp),
                     text = if (uiState.payloadInstalled) {

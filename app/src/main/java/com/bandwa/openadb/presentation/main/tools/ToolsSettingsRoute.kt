@@ -159,6 +159,7 @@ fun ToolsSettingsScreen(
                 "只有在注入版明显不正常（比如启动就崩）时才需要这样做。",
             cancelText = "取消",
             confirmText = "恢复原厂",
+            danger = true,
             onConfirm = {
                 showRestoreConfirmDialog = false
                 restoreStatus = "restoring"

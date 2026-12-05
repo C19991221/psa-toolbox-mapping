@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bandwa.openadb.component.DigitStepperRow
 import com.bandwa.openadb.component.FuelAmountInput
 import com.bandwa.openadb.component.PageTitle
+import com.bandwa.openadb.component.SectionTitle
 import com.bandwa.openadb.component.SelectionText
 import com.bandwa.openadb.component.SwitchGroup
 import com.bandwa.openadb.component.TextButton
@@ -101,11 +102,7 @@ fun FuelLedgerScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "加油记录",
-                style = AppTheme.typography.titleMedium,
-                color = AppTheme.colors.textColorSecondary,
-            )
+            SectionTitle(text = "加油记录")
             Spacer(Modifier.weight(1f))
             Text(
                 text = "油箱容量",
@@ -167,6 +164,11 @@ fun FuelLedgerScreen(
 
         Spacer(modifier = Modifier.height(32.dp))
 
+        SectionTitle(
+            modifier = Modifier.padding(bottom = 16.dp),
+            text = "油耗趋势",
+        )
+
         // 趋势卡片（v2026-11-23 m05704 原本只在「能算出百公里油耗」时才画，
         // 用户 m07289 报「没看到趋势图」—— 算不出来时整块消失，什么提示都没有）。
         // 现在永远出一张卡片：有油耗就画油耗柱，没有就退化成加油金额柱 + 写明缺什么。
@@ -217,6 +219,7 @@ fun FuelLedgerScreen(
             title = "删除记录",
             content = "确定删除 ${dateFormat.format(Date(entry.timestamp))} 的${if (entry.skipped) "跳过" else " ¥${entry.amount} "}记录吗？",
             confirmText = "删除",
+            danger = true,
             onConfirm = {
                 onDeleteEntry(entry)
                 pendingDelete = null
@@ -295,14 +298,13 @@ private fun FuelAmountDialog(
         ) {
             Text(
                 text = title,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
+                style = AppTheme.typography.headlineLarge,
                 color = colors.textColorPrimary,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = subtitle,
-                fontSize = 16.sp,
+                style = AppTheme.typography.bodyLarge,
                 color = colors.textColorSecondary,
             )
             Spacer(Modifier.height(16.dp))
@@ -453,7 +455,6 @@ private fun FuelTrendCard(
         when {
             hasFuelTrend -> {
                 val values = points.map { it.second.per100Km }
-                val average = values.average().toFloat()
                 TrendBars(
                     values = values,
                     labels = points.map { dayFormat.format(Date(it.first.timestamp)) },
@@ -658,14 +659,13 @@ private fun TankCapacityDialog(
         ) {
             Text(
                 text = "油箱容量",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
+                style = AppTheme.typography.headlineLarge,
                 color = colors.textColorPrimary,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "用于按油量百分比换算实际油耗",
-                fontSize = 16.sp,
+                style = AppTheme.typography.bodyLarge,
                 color = colors.textColorSecondary,
             )
             Spacer(Modifier.height(16.dp))
@@ -675,8 +675,7 @@ private fun TankCapacityDialog(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "$liters L",
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
+                style = AppTheme.typography.displayMedium,
                 color = colors.textColorAccent,
             )
 

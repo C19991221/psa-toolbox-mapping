@@ -96,6 +96,7 @@ fun LauncherSettingsDialog(
     var launcherInfo by remember { mutableStateOf<LauncherSupport.Info?>(null) }
     var launcherProbing by remember { mutableStateOf(true) }
     var showUnavailableDialog by remember { mutableStateOf(false) }
+    var showRestoreWallpaperConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         launcherProbing = true
@@ -124,6 +125,22 @@ fun LauncherSettingsDialog(
                 else -> "适中"
             }
         })
+    }
+
+    if (showRestoreWallpaperConfirm) {
+        LiquidDialog(
+            onDismissRequest = { showRestoreWallpaperConfirm = false },
+            title = "恢复原厂壁纸？",
+            content = "会把现在用的壁纸删除，桌面回到车机自带的样子。\n\n" +
+                "桌面上的卡片缩放、删除等功能不受影响，换壁纸随时可以再上传。",
+            confirmText = "恢复原厂",
+            cancelText = "取消",
+            danger = true,
+            onConfirm = {
+                showRestoreWallpaperConfirm = false
+                restoreStockLauncher(context) { picQrCodeBitmap = null }
+            },
+        )
     }
 
     if (showDeploymentConfirm) {
@@ -343,11 +360,15 @@ fun LauncherSettingsDialog(
                                         }
                                     }
 
+                                    // 恢复原厂壁纸只删壁纸文件、不卸载桌面包（build 31 修），
+                                    // 但用户仍会以为"桌面被还原了"，必须确认一次 ——
+                                    // 之前它是整页面唯一一个点下去直接生效的破坏性按钮。
                                     TextButton(
                                         modifier = Modifier.width(220.dp),
-                                        text = "恢复原厂壁纸"
+                                        text = "恢复原厂壁纸",
+                                        danger = true,
                                     ) {
-                                        restoreStockLauncher(context) { picQrCodeBitmap = null }
+                                        showRestoreWallpaperConfirm = true
                                     }
                                 }
 

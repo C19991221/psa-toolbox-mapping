@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +35,7 @@ import com.bandwa.openadb.presentation.ui.AppTheme
 import com.bandwa.openadb.presentation.ui.PSAHelperThemePreview
 import com.bandwa.openadb.preview.CombinedThemePreviews
 
-private const val TAB_ITEM_HEIGHT = 44
+private const val TAB_ITEM_HEIGHT = 48
 
 /** 未选中项的背景：全透明，静态复用一份，避免每个 tab 每次重组都 new 一个 Brush。 */
 private val TransparentBrush = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
@@ -116,8 +117,9 @@ fun TabItemView(tab: TabItem, isSelected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            // 48dp 是车机触控目标下限。原来 44dp 又被下面这层 vertical padding 吃掉 4dp，
+            // 实际可点高度只有 40dp，颠簸的车里经常点不准。
             .height(TAB_ITEM_HEIGHT.dp)
-            .padding(vertical = 2.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(background)
             .then(
@@ -131,7 +133,9 @@ fun TabItemView(tab: TabItem, isSelected: Boolean, onClick: () -> Unit) {
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                // 原来是 indication = null：按下去一点反馈都没有，只能等页面切完才知道点到了。
+                // 换成水波纹后每次按下只画一层涟漪，不新增常驻图形层，不影响上一轮的滚动优化。
+                indication = ripple(color = if (isSelected) brand else textPrimary),
                 onClick = onClick
             ),
         contentAlignment = Alignment.CenterStart

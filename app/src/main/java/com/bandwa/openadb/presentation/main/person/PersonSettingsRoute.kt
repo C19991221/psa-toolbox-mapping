@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bandwa.openadb.component.PageTitle
+import com.bandwa.openadb.component.SectionTitle
 import com.bandwa.openadb.component.SelectionText
 import com.bandwa.openadb.component.SwitchGroup
 import com.bandwa.openadb.component.TextButton
@@ -92,7 +93,7 @@ fun PersonSettingsScreen(
     ) {
         PageTitle(text = "个性设置")
 
-        SelectionText(modifier = Modifier.padding(top = 28.dp), text = "开机欢迎语")
+        SectionTitle(modifier = Modifier.padding(top = 20.dp), text = "开机欢迎语")
         SwitchGroup(
             check = uiState.shouldRemindCloseAss,
             title = "打开后，开机默认语音提醒关闭启停，可自定义语音内容",
@@ -126,9 +127,14 @@ fun PersonSettingsScreen(
 
         // 「APP 网页无线安装」和「安装应用市场」2026-11-16 搬到「应用管理」页最上面。
 
-        SelectionText(
+        SectionTitle(
             modifier = Modifier.padding(top = 32.dp),
             text = "原厂桌面修改",
+        )
+
+        SelectionText(
+            modifier = Modifier.padding(top = 16.dp),
+            text = "换壁纸、恢复原厂壁纸、调卡片透明度",
             showInfoButton = true,
             infoClickListen = {
                 infoDialogContent = "可在此菜单中更换桌面壁纸、恢复原厂壁纸以及修改桌面卡片透明度"

@@ -51,6 +51,11 @@ fun TextButton(
     text: String,
     selected: Boolean = false,
     progress: Float? = null,
+    /**
+     * 危险操作（清数据、恢复原厂、删除记录）用红色，和普通按钮区分开。
+     * 这些按钮点下去往往不可撤销，长得跟「刷新」一模一样是界面上的隐患。
+     */
+    danger: Boolean = false,
     onclickListener: () -> Unit
 ) {
     val fontScale = LocalFontScale.current
@@ -76,12 +81,19 @@ fun TextButton(
     val textColor = when {
         // 进度态：底色文字在白字叠层下面，浅色主题用品牌色、深色主题用白色
         progressValue != null -> if (isLight) AppTheme.colors.colorBrand else Color.White
+        danger -> Color.White
         selected -> Color.White
         isLight -> AppTheme.colors.colorBrand
         else -> Color.White.copy(alpha = 0.9f)
     }
 
     val backgroundBrush = when {
+        danger -> Brush.linearGradient(
+            colors = listOf(
+                AppTheme.colors.textColorError,
+                AppTheme.colors.textColorError.copy(alpha = 0.85f)
+            )
+        )
         progressValue != null -> Brush.linearGradient(
             colors = listOf(
                 AppTheme.colors.colorBrand.copy(alpha = 0.22f),

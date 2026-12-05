@@ -34,6 +34,11 @@ fun SquareSwitch(
     isSelect: Boolean = false,
     onCheckedChange: (Boolean) -> Unit,
     isEnable: Boolean = true,
+    /**
+     * 自己是否处理点击。嵌在 [SwitchGroup] 里时传 false —— 让整行都能点，
+     * 否则只有这 54×32dp 的开关本体可点，车机上点标题文字完全没反应。
+     */
+    interactive: Boolean = true,
 ) {
     val trackWidth = 54.dp
     val trackHeight = 32.dp
@@ -78,9 +83,9 @@ fun SquareSwitch(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                enabled = isEnable
+                enabled = isEnable && interactive
             ) {
-                onCheckedChange(!isSelect)
+                if (interactive) onCheckedChange(!isSelect)
             },
         contentAlignment = Alignment.CenterStart
     ) {

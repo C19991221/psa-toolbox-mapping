@@ -29,6 +29,7 @@ import com.bandwa.openadb.component.LiquidDropdownMenu
 import com.bandwa.openadb.component.LiquidDropdownMenuItem
 import com.bandwa.openadb.component.RepeatingTextButton
 import com.bandwa.openadb.component.PageTitle
+import com.bandwa.openadb.component.SectionTitle
 import com.bandwa.openadb.component.SelectionText
 import com.bandwa.openadb.component.SwitchGroup
 import com.bandwa.openadb.component.TextButton
@@ -132,10 +133,15 @@ fun ProjectionSettingsScreen(
                 )
             }
 
+            SectionTitle(
+                modifier = Modifier.padding(top = 20.dp),
+                text = "投屏方式",
+            )
+
             SelectionText(
                 modifier = Modifier
                     .width(300.dp)
-                    .padding(top = 24.dp, end = 20.dp),
+                    .padding(top = 16.dp, end = 20.dp),
                 text = "投屏模式",
                 showInfoButton = true,
                 infoClickListen = {
@@ -216,10 +222,15 @@ fun ProjectionSettingsScreen(
                 )
             }
 
+            SectionTitle(
+                modifier = Modifier.padding(top = 32.dp),
+                text = "开关投屏",
+            )
+
             SelectionText(
                 modifier = Modifier
                     .width(300.dp)
-                    .padding(top = 24.dp, end = 20.dp),
+                    .padding(top = 16.dp, end = 20.dp),
                 text = "开机自动投屏",
                 showInfoButton = true,
                 infoClickListen = {
@@ -262,9 +273,14 @@ fun ProjectionSettingsScreen(
                 onStopProjection()
             }
 
+            SectionTitle(
+                modifier = Modifier.padding(top = 32.dp),
+                text = "画面调整",
+            )
+
             if (uiState.isMirrorProjectionMode) {
                 SelectionText(
-                    modifier = Modifier.padding(top = 32.dp),
+                    modifier = Modifier.padding(top = 16.dp),
                     text = "镜像投屏显示调整",
                     showInfoButton = true,
                     infoClickListen = {
@@ -281,7 +297,7 @@ fun ProjectionSettingsScreen(
                 )
             } else {
                 SelectionText(
-                    modifier = Modifier.padding(top = 32.dp),
+                    modifier = Modifier.padding(top = 16.dp),
                     text = "独立投屏显示调整",
                     showInfoButton = true,
                     infoClickListen = {
@@ -361,7 +377,7 @@ private fun ProjectionAdjustControls(
                 Text(
                     text = "●",
                     color = AppTheme.colors.textColorSecondary,
-                    fontSize = 12.sp
+                    style = AppTheme.typography.labelMedium
                 )
             }
 

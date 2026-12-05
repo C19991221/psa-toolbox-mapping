@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bandwa.openadb.component.PageTitle
+import com.bandwa.openadb.component.SectionTitle
 import com.bandwa.openadb.component.SelectionText
 import com.bandwa.openadb.component.TextButton
 import com.bandwa.openadb.presentation.ui.AppTheme
@@ -123,6 +124,7 @@ fun AppsRoute(
             },
             cancelText = "取消",
             confirmText = "确认",
+            danger = action == Action.CLEAR_DATA,
             onConfirm = {
                 when (action) {
                     Action.CLEAR_CACHE -> viewModel.clear(row, cacheOnly = true)
@@ -173,6 +175,8 @@ private fun AppsScreen(
         ) {
             PageTitle(text = "应用管理")
 
+            SectionTitle(modifier = Modifier.padding(top = 16.dp), text = "上传与安装")
+
             // 左侧：扫码上传 / 装应用市场（这两项原在「个性设置」页，2026-11-16 搬来）。
             // 右侧：排序与刷新贴最右。合成一行是为了让下面的大二维码与列表多占高度。
             Row(
@@ -216,6 +220,11 @@ private fun AppsScreen(
                     )
                 }
             }
+
+            SectionTitle(
+                modifier = Modifier.padding(top = 24.dp),
+                text = "已安装的应用",
+            )
 
             Text(
                 modifier = Modifier.padding(top = 12.dp),

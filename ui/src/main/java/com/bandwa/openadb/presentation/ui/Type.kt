@@ -6,6 +6,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 private val baseTypography = Typography(
+    // displayLarge / displayMedium 只给「整块大字」用（加油金额、数字轮盘）：
+    // 它们必须参与字号缩放，所以也走 token，不在业务代码里写 .sp。
+    displayLarge = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 52.sp,
+        lineHeight = 60.sp,
+        letterSpacing = 0.sp
+    ),
+    displayMedium = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 34.sp,
+        lineHeight = 42.sp,
+        letterSpacing = 0.sp
+    ),
     headlineLarge = TextStyle(
         fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
@@ -57,6 +71,8 @@ private val baseTypography = Typography(
 )
 
 fun scaledTypography(scale: Float): Typography = Typography(
+    displayLarge = baseTypography.displayLarge.scaleBy(scale),
+    displayMedium = baseTypography.displayMedium.scaleBy(scale),
     headlineLarge = baseTypography.headlineLarge.scaleBy(scale),
     headlineSmall = baseTypography.headlineSmall.scaleBy(scale),
     titleLarge = baseTypography.titleLarge.scaleBy(scale),

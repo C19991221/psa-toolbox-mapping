@@ -58,8 +58,7 @@ fun FuelAmountInput(
         Spacer(Modifier.height(12.dp))
         Text(
             text = "¥ $amount",
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Bold,
+            style = AppTheme.typography.displayMedium,
             color = colors.textColorAccent,
         )
     }
@@ -122,8 +121,7 @@ private fun DigitStepper(
             ) { digit ->
                 Text(
                     text = digit.toString(),
-                    fontSize = 52.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = AppTheme.typography.displayLarge,
                     textAlign = TextAlign.Center,
                     color = colors.textColorPrimary,
                 )
@@ -152,8 +150,7 @@ private fun StepButton(
     ) {
         Text(
             text = symbol,
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
+            style = AppTheme.typography.displayMedium,
             color = colors.textColorPrimary,
         )
     }

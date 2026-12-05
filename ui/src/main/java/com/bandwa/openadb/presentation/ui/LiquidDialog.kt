@@ -48,7 +48,12 @@ fun LiquidDialog(
     onConfirm: () -> Unit = onDismissRequest,
     cancelText: String? = null,
     onCancel: (() -> Unit)? = null,
-    confirmEnabledSeconds: Int = 0
+    confirmEnabledSeconds: Int = 0,
+    /**
+     * 危险操作弹窗：标题与确认按钮用错误色。
+     * 「清数据」「恢复原厂核心组件」「恢复原厂壁纸」这类不可撤销的动作必须一眼看出。
+     */
+    danger: Boolean = false,
 ) {
     val fontScale = LocalFontScale.current
     val configuration = LocalConfiguration.current
@@ -103,7 +108,7 @@ fun LiquidDialog(
                             fontWeight = FontWeight.Bold,
                             fontSize = (22 * fontScale).sp
                         ),
-                        color = AppTheme.colors.textColorPrimary,
+                        color = if (danger) AppTheme.colors.textColorError else AppTheme.colors.textColorPrimary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(bottom = 16.dp)
                     )
@@ -143,6 +148,7 @@ fun LiquidDialog(
                             modifier = Modifier.weight(1f),
                             text = if (isConfirmEnabled) confirmText else "$confirmText (${secondsRemaining}s)",
                             selected = isConfirmEnabled,
+                            danger = danger && isConfirmEnabled,
                             onclickListener = {
                                 if (isConfirmEnabled) {
                                     onConfirm()

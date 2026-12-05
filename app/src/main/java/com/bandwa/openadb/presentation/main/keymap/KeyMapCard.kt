@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bandwa.openadb.presentation.ui.AppTheme
 import com.bandwa.openadb.presentation.ui.KeyCardShape
 import com.bandwa.openadb.presentation.ui.keyCard
 import com.bandwa.openadb.presentation.ui.keyDivider
@@ -66,8 +67,7 @@ fun KeyMapCard(
                 modifier = Modifier.weight(1f),
                 text = row.name,
                 color = keyTextPrimary(),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                style = AppTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                 // 两列布局下宽度只有半屏，带括号注释的长名字（如「灯杆顶端（仅原功能为唤醒语音助手）」）
                 // 必须允许折到第二行，截断会把括号里的条件说明吃掉。
                 maxLines = 2,
@@ -90,7 +90,7 @@ fun KeyMapCard(
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
                 text = row.note,
                 color = keyTextSecondary(),
-                fontSize = 13.sp,
+                style = AppTheme.typography.bodyMedium,
             )
         } else {
             Row(modifier = Modifier.height(IntrinsicSize.Min)) {
@@ -134,8 +134,7 @@ private fun KeyCell(
         Text(
             text = label,
             color = keyTextSecondary(),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
+            style = AppTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
         )
         Row(
             modifier = Modifier.padding(top = 8.dp),
@@ -153,7 +152,7 @@ private fun KeyCell(
             Text(
                 text = app?.label ?: "未设置（原功能）",
                 color = if (app == null) keyNoneHint() else keyValue(),
-                fontSize = 15.sp,
+                style = AppTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
