@@ -92,7 +92,7 @@ object HiShareIntake {
     }
 
     private fun installApk(app: Context, f: File, sizeText: String) {
-        HiShareLog.write(app, "apk", "收到 $f.name ($sizeText)")
+        HiShareLog.write(app, "apk", "收到 ${f.name} ($sizeText)")
         val problem = HiShareApkCheck.verify(f)
         if (problem != null) {
             HiShareLog.write(app, "verify", "校验不通过：$problem")
