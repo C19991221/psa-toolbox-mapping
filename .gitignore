@@ -37,3 +37,6 @@ tools/aosp-car-stub/out/
 /tools/android-car-boot/avd/build/
 /tools/android-car-boot/avd/__pycache__/
 __pycache__/
+
+# 每台开发机各自的推送目标（不要提交，避免把本地路径推上去）
+.gitsync.json
