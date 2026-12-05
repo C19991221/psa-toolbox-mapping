@@ -30,6 +30,25 @@ object HiShareInstall {
     /** 回执里带上暂存 APK 的绝对路径，供 pm 兜底用。 */
     const val EXTRA_STAGED = "psa_staged_apk"
 
+    /**
+     * sessionId → 暂存包路径 / 包名。
+     *
+     * 不靠 PendingIntent 的 extras 传：实测回执回来时 extras 会丢（框架重建了 Intent），
+     * 而 `PackageInstaller.EXTRA_SESSION_ID` 一定在，用它反查最稳。
+     */
+    private val stagedBySession = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, String>>()
+
+    /** 取某个会话对应的暂存包路径。 */
+    fun stagedOf(sessionId: Int): String? = stagedBySession[sessionId]?.first
+
+    /** 取某个会话对应的包名。 */
+    fun pkgOf(sessionId: Int): String? = stagedBySession[sessionId]?.second
+
+    /** 会话处理完（成功 / 兜底 / 彻底失败）后清表，别一直占内存。 */
+    fun forget(sessionId: Int) {
+        stagedBySession.remove(sessionId)
+    }
+
     sealed interface Result {
         data class Ok(val packageName: String) : Result
         data class Failed(val reason: String) : Result
@@ -90,6 +109,8 @@ object HiShareInstall {
                     .putExtra(HiSharePump.EXTRA_PKG_NAME, expectedPkg.orEmpty())
                     // 把暂存路径带进回执：万一 PackageInstaller 被拦，接收器要拿它走 pm 兜底。
                     .putExtra(EXTRA_STAGED, apk.absolutePath)
+                // 同时记进静态表：extras 在部分固件上会丢，sessionId 一定在。
+                stagedBySession[sessionId] = apk.absolutePath to expectedPkg.orEmpty()
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 val pending = PendingIntent.getBroadcast(
                     app, sessionId, intent, flags

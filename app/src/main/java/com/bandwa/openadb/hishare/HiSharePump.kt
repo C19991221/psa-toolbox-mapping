@@ -57,12 +57,18 @@ object HiSharePump {
             Log.i(TAG, "install result status=$status msg=$msg")
             appContext?.let { HiShareLog.write(it, "install", "回执 status=$status msg=$msg") }
             val app = ctx ?: appContext ?: return
+            // sessionId 比 extras 可靠：extras 在部分固件上回执时会丢。
+            val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+            val staged = intent.getStringExtra(HiShareInstall.EXTRA_STAGED)
+                ?: HiShareInstall.stagedOf(sessionId)
+            val pkgName = intent.getStringExtra(EXTRA_PKG_NAME).orEmpty()
+                .ifEmpty { HiShareInstall.pkgOf(sessionId).orEmpty() }
             when (status) {
                 PackageInstaller.STATUS_SUCCESS -> {
-                    val name = intent.getStringExtra(EXTRA_PKG_NAME).orEmpty()
-                    HiShareLog.write(app, "install", "安装成功 $name")
+                    HiShareLog.write(app, "install", "安装成功 $pkgName")
                     // 暂存包只在回执里这条路删得掉（见 HiShareIntake 的说明）。
-                    runCatching { intent.getStringExtra(HiShareInstall.EXTRA_STAGED)?.let { File(it).delete() } }
+                    runCatching { staged?.let { File(it).delete() } }
+                    HiShareInstall.forget(sessionId)
                     notifyUser(app, "安装完成", "已安装，安装包已删除")
                 }
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -75,18 +81,19 @@ object HiSharePump {
                         }
                     }
                     // 用户点了才装完，暂存包这时已经进了系统会话，可以先删。
-                    runCatching { intent.getStringExtra(HiShareInstall.EXTRA_STAGED)?.let { File(it).delete() } }
+                    runCatching { staged?.let { File(it).delete() } }
+                    HiShareInstall.forget(sessionId)
                 }
                 else -> {
                     val reason = Utils.mapInstallErrorMessage(msg) + "（状态 $status）"
                     HiShareLog.write(app, "install", "安装失败 $reason")
                     // PackageInstaller 被固件那层「是否允许安装」拦掉时，改用 pm 直装再试一次。
-                    val staged = intent.getStringExtra(HiShareInstall.EXTRA_STAGED)
                     if (HiShareInstall.fallbackInstall(app, staged)) {
                         HiShareLog.write(app, "install", "已由 pm 兜底完成")
                     } else {
                         notifyUser(app, "安装失败", reason)
                     }
+                    HiShareInstall.forget(sessionId)
                 }
             }
         }
