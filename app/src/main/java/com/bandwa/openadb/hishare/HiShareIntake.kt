@@ -25,23 +25,69 @@ object HiShareIntake {
         }
         val sizeText = HiSharePump.formatSize(f.length())
         val name = f.name
-        val isApk = name.endsWith(".apk", ignoreCase = true)
-        val isImage = HiShareWallpaper.isImage(name)
 
-        when {
-            isApk && HiShareSwitch.apkOn(app) -> installApk(app, f, sizeText)
-            isImage && HiShareSwitch.imageOn(app) -> setWallpaper(app, f, sizeText)
-            else -> {
-                // 开关没开（或类型不对）就删掉，别占车机那点存储。
-                val why = when {
-                    isApk -> "接收开关没打开，APK 已丢弃"
-                    isImage -> "壁纸开关没打开，图片已丢弃"
-                    else -> "只接收 APK 和图片，其它文件已丢弃"
+        // 2026-12-05 用户 m11094：华为分享传来的文件名不一定带对后缀（可能没有、
+        // 也可能是 .apk.1 / .jpg 存了 png），所以判类型以**文件内容**为准，
+        // 后缀只作辅助。判不出是 APK 或图片就直接拒收并删掉。
+        val kind = HiShareFileType.detect(f)
+        HiShareLog.write(
+            app,
+            "type",
+            "$name ($sizeText) -> $kind, 头 ${HiShareFileType.headHex(f)}"
+        )
+
+        when (kind) {
+            HiShareFileType.Kind.APK -> {
+                if (HiShareSwitch.apkOn(app)) {
+                    installApk(app, f, sizeText)
+                } else {
+                    reject(app, f, name, sizeText, "「接收 APK」开关没打开，安装包已丢弃")
                 }
-                HiShareLog.write(app, "file", "$why：$name ($sizeText)")
-                runCatching { f.delete() }
-                HiSharePump.pushSkipped(name, sizeText, why)
             }
+
+            HiShareFileType.Kind.IMAGE -> {
+                if (HiShareSwitch.imageOn(app)) {
+                    setWallpaper(app, f, sizeText)
+                } else {
+                    reject(app, f, name, sizeText, "「接收图片」开关没打开，图片已丢弃")
+                }
+            }
+
+            HiShareFileType.Kind.OTHER -> {
+                // 「检测到类型与要的不符合就直接拒绝」——这里就是那个拒绝点。
+                reject(app, f, name, sizeText, "只接收安装包和图片，其它文件已拒绝")
+            }
+        }
+    }
+
+    private fun reject(app: Context, f: File, name: String, sizeText: String, why: String) {
+        HiShareLog.write(app, "reject", "$why：$name ($sizeText)")
+        runCatching { f.delete() }
+        HiSharePump.pushSkipped(name, sizeText, why)
+        HiSharePump.notifyUser(app, "已拒绝接收", why)
+    }
+
+    /**
+     * 补收：处理接收目录里遗留的文件。
+     *
+     * 事件队列在 Rust 进程内存里，进程一被杀就没了，但**文件已经落盘**。
+     * 用户实测过「手机显示发送成功、车机这边一点动静都没有」，
+     * 就是碰上服务重启把 `file` 事件丢了。这里在泵启动时扫一遍目录兜底。
+     *
+     * 只扫普通文件，跳过两份日志。
+     */
+    fun catchUp(app: Context) {
+        val dir = HiShareCore.receiveDir(app)
+        if (!dir.isDirectory) return
+        val leftovers = runCatching {
+            dir.listFiles()?.filter { it.isFile && it.name != "app.log" && it.name != "hishare.log" }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        if (leftovers.isEmpty()) return
+        HiShareLog.write(app, "catchup", "补收 ${leftovers.size} 个遗留文件")
+        for (f in leftovers) {
+            runCatching { handle(app, f.absolutePath) }
+                .onFailure { Log.w(TAG, "补收失败：${f.name}", it) }
         }
     }
 

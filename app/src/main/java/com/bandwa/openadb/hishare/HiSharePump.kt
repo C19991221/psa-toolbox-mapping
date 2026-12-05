@@ -93,6 +93,9 @@ object HiSharePump {
             app.registerReceiver(resultReceiver, IntentFilter(HiShareInstall.RESULT_ACTION))
         }.onFailure { Log.w(TAG, "注册安装回执接收器失败", it) }
         val t = Thread({
+            // 启动先补收一次遗留文件：事件队列在 Rust 内存里，进程被杀就丢了，
+            // 但文件已经落盘（用户实测碰到过发送成功而车机毫无反应）。
+            runCatching { HiShareIntake.catchUp(app) }
             while (true) {
                 try {
                     tick(app)
