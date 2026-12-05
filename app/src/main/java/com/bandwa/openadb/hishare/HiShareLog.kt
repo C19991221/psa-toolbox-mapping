@@ -53,8 +53,13 @@ object HiShareLog {
         sb.appendLine()
 
         sb.appendLine("==== 协议层日志（hishare.log）====")
-        val rustLog = File(File(context.filesDir, "hishare"), "hishare.log")
-        sb.appendLine(if (rustLog.isFile) rustLog.readText().takeLast(120_000) else "（没有，协议层可能没起来）")
+        // nativeInit 的 filesDir 我们传的是接收目录，所以 Rust 那份日志落在接收目录里；
+        // 老版本传的是 filesDir/hishare，两个位置都找一遍，别让用户以为协议层没起来。
+        val rustLog = listOf(
+            File(HiShareCore.receiveDir(context), "hishare.log"),
+            File(File(context.filesDir, "hishare"), "hishare.log"),
+        ).firstOrNull { it.isFile }
+        sb.appendLine(rustLog?.readText()?.takeLast(120_000) ?: "（没有，协议层可能没起来）")
         sb.appendLine()
 
         sb.appendLine("==== App 侧日志（app.log）====")
@@ -91,6 +96,7 @@ object HiShareLog {
     fun clear(context: Context) {
         runCatching { fileOf(context).delete() }
         runCatching { File(File(context.filesDir, "hishare"), "hishare.log").delete() }
+        runCatching { File(HiShareCore.receiveDir(context), "hishare.log").delete() }
         HiSharePump.clear()
     }
 

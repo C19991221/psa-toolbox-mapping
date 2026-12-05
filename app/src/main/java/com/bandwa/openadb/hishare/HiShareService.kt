@@ -47,8 +47,14 @@ class HiShareService : Service() {
                 .getOrDefault(false)
             if (ok) {
                 HiSharePump.start(this@HiShareService)
+                HiShareLog.write(
+                    this@HiShareService,
+                    "service",
+                    "已就绪，网卡 ${HiShareCore.describeNics()}",
+                )
                 Log.i(TAG, "华为分享接收端已启动")
             } else {
+                HiShareLog.write(this@HiShareService, "service", "启动失败：协议层初始化没成功")
                 Log.e(TAG, "协议层启动失败，开关保持打开但收不到文件")
             }
         }
