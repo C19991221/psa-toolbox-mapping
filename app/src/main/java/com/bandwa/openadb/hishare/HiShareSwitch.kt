@@ -16,7 +16,12 @@ object HiShareSwitch {
     private const val KEY_APK = "hishare_receive_apk"
     private const val KEY_IMAGE = "hishare_receive_image"
 
-    /** 旧版只有一个总开关，升级时按它的值把两个新开关都打开。 */
+    /**
+     * 旧版只有一个总开关，升级时只继承给「收 APK」。
+     *
+     * **不继承给图片**：用户 m10937 抱怨的就是「图片也会被收进去」，
+     * 升级后如果图片开关也跟着自动打开，等于什么都没改。
+     */
     private const val KEY_LEGACY = "hishare_receive_on"
 
     private fun prefs(context: Context) =
@@ -26,7 +31,7 @@ object HiShareSwitch {
         runCatching { prefs(context).getBoolean(KEY_APK, legacyOn(context)) }.getOrDefault(false)
 
     fun imageOn(context: Context): Boolean =
-        runCatching { prefs(context).getBoolean(KEY_IMAGE, legacyOn(context)) }.getOrDefault(false)
+        runCatching { prefs(context).getBoolean(KEY_IMAGE, false) }.getOrDefault(false)
 
     private fun legacyOn(context: Context): Boolean =
         runCatching { prefs(context).getBoolean(KEY_LEGACY, false) }.getOrDefault(false)
