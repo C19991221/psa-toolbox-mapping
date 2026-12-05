@@ -83,24 +83,54 @@ object HiShareWallpaper {
         return "设壁纸失败：$fileError；$systemError"
     }
 
-    /** 写 `/storage/emulated/0/launcherPic/wallpaper.png`；失败时退到应用私有目录。 */
+    /**
+     * 写 `/storage/emulated/0/launcherPic/wallpaper.png`。
+     *
+     * 三条保底，谁成谁算：
+     * ① 应用进程直接写（车机上 `WRITE_EXTERNAL_STORAGE` 已授予，这条就成）；
+     * ② 目录不存在时先用 shell `mkdir -p` 建出来（我们是 uid system，
+     *    手机上 mkdirs() 会静默失败，实测报 ENOENT）；
+     * ③ 还写不进去就 shell `cp` 一份 —— 走 system uid 的文件系统路径。
+     */
     private fun writeLauncherFile(decoded: android.graphics.Bitmap): String? {
-        fun saveTo(target: File): String? {
-            return runCatching {
-                target.parentFile?.mkdirs()
-                target.outputStream().use { out ->
-                    decoded.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-                }
-                null
-            }.getOrElse { t ->
-                Log.w(TAG, "写壁纸文件失败：${target.absolutePath}", t)
-                "${t.javaClass.simpleName}${t.message?.let { "：$it" } ?: ""}"
+        val target = File(WALLPAPER_PATH)
+
+        fun directWrite(): String? = runCatching {
+            target.parentFile?.mkdirs()
+            target.outputStream().use { out ->
+                decoded.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
             }
+            null
+        }.getOrElse { t ->
+            Log.w(TAG, "直接写壁纸失败：${target.absolutePath}", t)
+            "${t.javaClass.simpleName}${t.message?.let { "：$it" } ?: ""}"
         }
-        val public = saveTo(File(WALLPAPER_PATH))
-        if (public == null) return null
-        // 公开目录写不进去（手机上是 scoped storage / 没授存储权限），退到私有目录：
-        // 车机上不存在这种情况，手机上至少能靠系统壁纸接口生效。
-        return public
+
+        val first = directWrite()
+        if (first == null) return null
+
+        // ② 目录可能压根没建起来（createNewFile 之前就 ENOENT）。用 shell 建一次再试。
+        runCatching {
+            com.bandwa.openadb.util.ShellUtils.exec("mkdir -p ${target.parent}")
+        }
+        val second = directWrite()
+        if (second == null) return null
+
+        // ③ 最后退到 shell cp：先写私有目录，再让 system uid 拷过去。
+        val viaShell = runCatching {
+            val tmp = File(target.parentFile ?: File("/data/local/tmp"), ".hishare_wall.png")
+            tmp.outputStream().use { out ->
+                decoded.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+            val r = com.bandwa.openadb.util.ShellUtils.exec(
+                "cp -f ${tmp.absolutePath} ${target.absolutePath} && chmod 644 ${target.absolutePath}"
+            )
+            runCatching { tmp.delete() }
+            if (r.isSuccess) null else "shell cp 失败：${r.output.trim()}"
+        }.getOrElse { t ->
+            "shell cp 异常：${t.javaClass.simpleName}"
+        }
+        Log.i(TAG, "写壁纸文件结果：直接写=$first 重试=$second shell=$viaShell")
+        return viaShell
     }
 }
