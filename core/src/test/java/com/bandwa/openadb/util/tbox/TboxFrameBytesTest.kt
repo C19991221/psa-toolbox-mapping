@@ -25,7 +25,8 @@ class TboxFrameBytesTest {
     }
 
     @Test
-    fun `extract reads both temperatures from raw 41B frame`() {
+    fun `extract reads both temperatures from frame bytes`() {
+        // 41B 是测试用合成帧；真车 0x24/0x10 为 33B，偏移同为数组下标 11/12。
         val bytes = frame(41) { 0x11 }.toMutableList()
         bytes[0] = 0x24
         bytes[1] = 0x10

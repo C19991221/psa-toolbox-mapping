@@ -588,7 +588,7 @@ object TboxRootProxyManager {
 
                         else -> {
                             val step = when (message) {
-                                "connected" -> "已连接 TBOX D-Bus，等待 41B 帧"
+                                "connected" -> "已连接 TBOX D-Bus，等待 MCU 上报帧"
                                 "connecting" -> "正在连接 TBOX D-Bus…"
                                 "disconnected" -> "D-Bus 断开，正在重连…"
                                 else -> message

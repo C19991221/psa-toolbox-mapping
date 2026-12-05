@@ -59,6 +59,7 @@ import com.bandwa.openadb.service.install.LauncherSupport
 import com.bandwa.openadb.util.ShellUtils
 import com.bandwa.openadb.util.Utils
 import com.bandwa.openadb.util.Utils.PREFS_NAME
+import com.bandwa.openadb.util.WifiStateMonitor
 import com.bandwa.openadb.service.ServiceLauncher.showQRCode
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -100,6 +101,15 @@ fun LauncherSettingsDialog(
         launcherProbing = true
         launcherInfo = LauncherSupport.detect(context)
         launcherProbing = false
+    }
+
+    // 热点断开后二维码已无法被扫到，直接收起，避免用户对着失效的码操作
+    LaunchedEffect(Unit) {
+        WifiStateMonitor.isWifiConnected.collect { connected ->
+            if (!connected) {
+                picQrCodeBitmap = null
+            }
+        }
     }
 
     var currentOpacity by remember {

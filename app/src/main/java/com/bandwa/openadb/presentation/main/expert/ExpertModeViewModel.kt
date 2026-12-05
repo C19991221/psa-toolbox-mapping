@@ -10,6 +10,7 @@ import com.bandwa.openadb.util.OpenSysSetting.openRunningServices
 import com.bandwa.openadb.util.Utils.APP_AUTO_GRANT_KEY
 import com.bandwa.openadb.util.Utils.COMPAT_MODE_KEY
 import com.bandwa.openadb.util.Utils.PREFS_NAME
+import com.bandwa.openadb.util.WifiStateMonitor
 import com.bandwa.openadb.service.ServiceLauncher.showQRCode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,6 +35,15 @@ class ExpertModeViewModel @Inject constructor(
 
     init {
         restoreSettings()
+
+        // 热点断开后扫码上传已不可达，收起二维码避免误操作
+        viewModelScope.launch {
+            WifiStateMonitor.isWifiConnected.collect { connected ->
+                if (!connected) {
+                    _uiState.update { it.copy(scriptQrCodeBitmap = null) }
+                }
+            }
+        }
     }
 
     private fun restoreSettings() = viewModelScope.launch {

@@ -38,7 +38,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.bandwa.openadb.component.DigitWheelRow
+import com.bandwa.openadb.component.DigitStepperRow
 import com.bandwa.openadb.component.FuelAmountInput
 import com.bandwa.openadb.component.PageTitle
 import com.bandwa.openadb.component.SelectionText
@@ -201,6 +201,7 @@ fun FuelLedgerScreen(
                 }
                 FuelEntryRow(
                     entry = entry,
+                    tankLiters = uiState.tankLiters,
                     date = dateFormat.format(Date(entry.timestamp)),
                     segment = uiState.segments[entry.id],
                     onClick = { editingEntry = entry },
@@ -289,7 +290,7 @@ private fun FuelAmountDialog(
                 .width(560.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .background(colors.backgroundColor)
-                .padding(horizontal = 36.dp, vertical = 32.dp),
+                .padding(horizontal = 36.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -304,14 +305,14 @@ private fun FuelAmountDialog(
                 fontSize = 16.sp,
                 color = colors.textColorSecondary,
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
 
             FuelAmountInput(
                 initialAmount = initialAmount,
                 onAmountChange = { amount = it },
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.width(360.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -341,6 +342,7 @@ private fun FuelAmountDialog(
 @Composable
 private fun FuelEntryRow(
     entry: FuelLedger.Entry,
+    tankLiters: Int,
     date: String,
     segment: FuelLedger.Segment?,
     onClick: () -> Unit,
@@ -381,12 +383,16 @@ private fun FuelEntryRow(
         }
 
         Column(horizontalAlignment = Alignment.End) {
+            val percentText = when {
+                entry.manual -> "手动补录"
+                entry.skipped -> "已跳过 · ${entry.percentBefore}% → ${entry.percentAfter}%"
+                else -> "油量 ${entry.percentBefore}% → ${entry.percentAfter}%"
+            }
+            val liters = FuelLedger.refueledLiters(entry, tankLiters)
             Text(
-                text = when {
-                    entry.manual -> "手动补录"
-                    entry.skipped -> "已跳过 · ${entry.percentBefore}% → ${entry.percentAfter}%"
-                    else -> "油量 ${entry.percentBefore}% → ${entry.percentAfter}%"
-                },
+                text = liters?.let {
+                    String.format(Locale.getDefault(), "%s（约 %.1f L）", percentText, it)
+                } ?: percentText,
                 style = AppTheme.typography.titleMedium,
                 color = AppTheme.colors.textColorSecondary
             )
@@ -647,7 +653,7 @@ private fun TankCapacityDialog(
                 .width(560.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .background(colors.backgroundColor)
-                .padding(horizontal = 36.dp, vertical = 32.dp),
+                .padding(horizontal = 36.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -662,11 +668,11 @@ private fun TankCapacityDialog(
                 fontSize = 16.sp,
                 color = colors.textColorSecondary,
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
 
-            DigitWheelRow(initialValue = initialLiters, onValueChange = { liters = it })
+            DigitStepperRow(initialValue = initialLiters, onValueChange = { liters = it })
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = "$liters L",
                 fontSize = 34.sp,
@@ -674,7 +680,7 @@ private fun TankCapacityDialog(
                 color = colors.textColorAccent,
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.width(360.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),

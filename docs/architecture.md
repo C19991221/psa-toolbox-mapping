@@ -105,7 +105,7 @@
             ├─ ADB shell 内 su 0 sh -c：部署 /data/local/tmp/.tboxproxyd 并后台启动
             │    └─ 代理读 /tbox/.default-msgbus-session-address
             │         └─ 连 TBOX session bus，订阅 com.yuantel.tbox.mcu 的 comdata_mcutohal
-            │              └─ 命中 0x24 0x10 / 0x24 0x06 帧（len ≥ 13）
+            │              └─ 命中 0x24 0x10 / 0x24 0x06 帧（len ≥ 13；真车 0x24/0x10 实测 33B = 3B 头 + 30B payload，偏移同为数组下标 11/12）
             │                   └─ 原子写状态文件（app filesDir/tbox_oil_state）
             └─ 每 500 ms 读状态文件 → State.Connected(frame) → 页面两路温度
 

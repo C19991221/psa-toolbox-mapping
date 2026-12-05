@@ -5,6 +5,7 @@ import com.bandwa.openadb.util.CleanDefaults
 import com.bandwa.openadb.util.CompatDefaults
 import com.bandwa.openadb.util.CrashCollect
 import com.bandwa.openadb.util.Utils.PREFS_NAME
+import com.bandwa.openadb.util.WifiStateMonitor
 import com.bandwa.openadb.util.apk.ApkDownloader
 import com.umeng.commonsdk.UMConfigure
 import dagger.hilt.android.HiltAndroidApp
@@ -16,6 +17,9 @@ import kotlinx.coroutines.launch
 class PSAHelperApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+
+        // 进程级 Wi-Fi 状态源：扫码二维码在热点断开时自动收起
+        runCatching { WifiStateMonitor.start(this) }
 
         CoroutineScope(Dispatchers.IO).launch {
             ApkDownloader.cleanupDownloads(this@PSAHelperApplication)
