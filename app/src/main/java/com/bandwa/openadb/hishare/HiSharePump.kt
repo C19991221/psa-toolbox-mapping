@@ -77,6 +77,12 @@ object HiSharePump {
             ?: HiShareInstall.stagedOf(sessionId)
         val pkgName = intent.getStringExtra(EXTRA_PKG_NAME).orEmpty()
             .ifEmpty { HiShareInstall.pkgOf(sessionId).orEmpty() }
+        // status = -1 是华为固件上的**过渡回执**：会话刚进 com.android.packageinstaller
+        // 的 InstallStaging，真正结果稍后还会来一条。这里既不能当成功，也不能当失败去跑兜底。
+        if (status == -1) {
+            HiShareLog.write(app, "install", "安装会话已进入系统安装程序，等待最终结果")
+            return
+        }
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> {
                 HiShareLog.write(app, "install", "安装成功 $pkgName")
