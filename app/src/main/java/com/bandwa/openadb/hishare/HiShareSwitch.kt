@@ -21,6 +21,10 @@ object HiShareSwitch {
      *
      * **不继承给图片**：用户 m10937 抱怨的就是「图片也会被收进去」，
      * 升级后如果图片开关也跟着自动打开，等于什么都没改。
+     *
+     * 注意：只用来做**默认值**，不再随 `setOne` 改写。
+     * 第一版图省事把 legacy 键跟着一起写，结果是「只开图片」时 legacy 也成 true，
+     * 回退老版本会变成两个都开 —— 那个行为正是用户不要的。
      */
     private const val KEY_LEGACY = "hishare_receive_on"
 
@@ -48,8 +52,11 @@ object HiShareSwitch {
         val app = context.applicationContext
         val ok = runCatching { prefs(app).edit().putBoolean(key, on).commit() }.getOrDefault(false)
         if (!ok) return false
-        // 旧键一起写掉，免得以后回退版本时状态对不上。
-        runCatching { prefs(app).edit().putBoolean(KEY_LEGACY, on).commit() }
+        // 旧键只在**两个都关掉**时跟着关：它是「有没有开过接收端」的兜底默认值，
+        // 写成任一个开关的值会让「只开图片」在回退老版本时变成两个都开（用户明确不要）。
+        if (!anyOn(app)) {
+            runCatching { prefs(app).edit().putBoolean(KEY_LEGACY, false).commit() }
+        }
         syncService(app)
         return true
     }
