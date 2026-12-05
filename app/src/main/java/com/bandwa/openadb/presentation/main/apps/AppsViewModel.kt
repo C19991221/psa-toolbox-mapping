@@ -9,6 +9,10 @@ import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bandwa.openadb.hishare.HiShareCore
+import com.bandwa.openadb.hishare.HiShareLog
+import com.bandwa.openadb.hishare.HiSharePump
+import com.bandwa.openadb.hishare.HiShareSwitch
 import com.bandwa.openadb.service.InstallShafa.installSFGJ
 import com.bandwa.openadb.service.ServiceLauncher.showQRCode
 import com.bandwa.openadb.util.AppEntry
@@ -95,6 +99,7 @@ class AppsViewModel @Inject constructor(
 
     init {
         refresh()
+        refreshHiShare()
         val packageFilter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -238,6 +243,50 @@ class AppsViewModel @Inject constructor(
                 remoteInstallRunning = false,
                 remoteInstallProgress = 0f,
                 remoteInstallProgressText = "",
+            )
+        }
+    }
+
+    // ---- 华为分享接收 ----
+
+    /**
+     * 开关。打开时除了写标志，还要把前台服务拉起来——
+     * 协议层（UDP 发现 + TCP 接收）跑在服务里，app 界面退出后仍要能被搜到。
+     */
+    fun setHiShare(on: Boolean) {
+        val ok = HiShareSwitch.setOn(context, on)
+        if (!ok) {
+            Toast.makeText(context, "开关写不进去，请重试", Toast.LENGTH_SHORT).show()
+        }
+        refreshHiShare()
+    }
+
+    fun toggleHiShareExpanded() {
+        _uiState.update { it.copy(hiShareExpanded = !it.hiShareExpanded) }
+    }
+
+    fun clearHiShareRecords() {
+        HiSharePump.clear()
+        refreshHiShare()
+    }
+
+    /** 把协议层日志 + App 判定日志打成一份文本，Toast 出路径方便用户发回来。 */
+    fun exportHiShareLog() = viewModelScope.launch {
+        val file = withContext(Dispatchers.IO) { HiShareLog.exportToFile(context) }
+        Toast.makeText(
+            context,
+            if (file != null) "诊断日志已保存：${file.absolutePath}" else "导出失败，请重试",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    /** 页面打开/切回来时刷一次：开关状态、协议层是否就绪、最近的记录。 */
+    fun refreshHiShare() {
+        _uiState.update {
+            it.copy(
+                hiShareOn = HiShareSwitch.isOn(context),
+                hiShareReady = HiShareCore.isReady,
+                hiShareRecent = HiSharePump.snapshot(),
             )
         }
     }

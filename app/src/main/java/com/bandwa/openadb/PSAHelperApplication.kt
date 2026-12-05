@@ -1,6 +1,7 @@
 package com.bandwa.openadb
 
 import android.app.Application
+import com.bandwa.openadb.hishare.HiShareSwitch
 import com.bandwa.openadb.util.CleanDefaults
 import com.bandwa.openadb.util.CompatDefaults
 import com.bandwa.openadb.util.CrashCollect
@@ -30,6 +31,9 @@ class PSAHelperApplication : Application() {
 
         // 兼容模式的一次性默认值迁移：开发版统一默认打开（用户 m06708）。
         runCatching { CompatDefaults.applyIfNeeded(this) }
+
+        // 华为分享接收：上次开着就重新拉起（进程被杀、开机后都靠这一句）。
+        runCatching { HiShareSwitch.restoreIfOn(this) }
 
         // 未捕获异常只落盘，随后原样交回上一个处理器，不改变崩溃行为
         runCatching { CrashCollect.installHandler(this) }

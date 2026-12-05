@@ -33,7 +33,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bandwa.openadb.component.PageTitle
 import com.bandwa.openadb.component.SectionTitle
 import com.bandwa.openadb.component.SelectionText
+import com.bandwa.openadb.component.SwitchGroup
 import com.bandwa.openadb.component.TextButton
+import com.bandwa.openadb.hishare.HiSharePump
 import com.bandwa.openadb.presentation.ui.AppTheme
 import com.bandwa.openadb.presentation.ui.LiquidDialog
 import com.bandwa.openadb.presentation.ui.LiquidProgressDialog
@@ -54,11 +56,21 @@ fun AppsRoute(
 
     var pending by remember { mutableStateOf<Pair<AppEntry, Action>?>(null) }
     var showInstallMarketDialog by remember { mutableStateOf(false) }
+    var showHiShareInfo by remember { mutableStateOf(false) }
 
     // 每次进这一页都重扫一次（ViewModel 是 Hilt 注入的、进程内复用，
     // init 里那次扫描只在第一次进页面时算数）。用户 m06160 报的「版本号不是实时刷新」
     // 除了靠包变动广播，还要靠这个兜底：比如在系统设置里改过什么、或从别的页切回来。
     LaunchedEffect(Unit) { viewModel.refresh() }
+
+    // 华为分享：进页面刷一次状态；泵有动静时刷记录（1 秒一次足够，别拖累滚动）。
+    LaunchedEffect(Unit) {
+        viewModel.refreshHiShare()
+        while (true) {
+            kotlinx.coroutines.delay(1_000)
+            if (HiSharePump.hasPendingRefresh()) viewModel.refreshHiShare()
+        }
+    }
 
     LaunchedEffect(uiState.message) {
         uiState.message?.let {
@@ -88,6 +100,19 @@ fun AppsRoute(
             title = "正在安装",
             progress = uiState.remoteInstallProgress,
             progressText = uiState.remoteInstallProgressText,
+        )
+    }
+
+    if (showHiShareInfo) {
+        LiquidDialog(
+            onDismissRequest = { showHiShareInfo = false },
+            title = "手机分享 APK 到车机",
+            content = "1. 打开上面的开关，车机会在局域网里广播自己\n\n" +
+                "2. 手机和车机连同一个 WiFi（手机开热点给车机也行）\n\n" +
+                "3. 手机相册/文件管理里选 APK → 分享 → 华为分享 → 选「PSA工具箱」\n\n" +
+                "4. 车机收到后自动校验并安装；装完会发一条通知\n\n" +
+                "只接收 APK，其它文件会被忽略。关掉开关就不再广播。",
+            confirmText = "知道了",
         )
     }
 
@@ -145,12 +170,76 @@ fun AppsRoute(
             else viewModel.requestApkQrCode()
         },
         onInstallMarket = { showInstallMarketDialog = true },
+        onHiShareChange = viewModel::setHiShare,
+        onHiShareToggleRecords = viewModel::toggleHiShareExpanded,
+        onHiShareClearRecords = viewModel::clearHiShareRecords,
+        onHiShareExportLog = viewModel::exportHiShareLog,
+        onHiShareInfo = { showHiShareInfo = true },
     )
 }
 
 private enum class Action(val title: String) {
     CLEAR_CACHE("清缓存确认"),
     CLEAR_DATA("清数据确认"),
+}
+
+/** 华为分享最近的收发记录。只显示最近 8 条，多了这页会被顶下去。 */
+@Composable
+private fun HiShareRecordList(records: List<HiSharePump.Record>) {
+    if (records.isEmpty()) {
+        Text(
+            modifier = Modifier.padding(top = 12.dp),
+            text = "还没有收到过文件。手机发一个 APK 过来就会出现在这里。",
+            style = AppTheme.typography.bodyMedium,
+            color = AppTheme.colors.textColorSecondary,
+        )
+        return
+    }
+    val formatter = remember { java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US) }
+    Column(modifier = Modifier.padding(top = 12.dp)) {
+        records.takeLast(8).reversed().forEach { record ->
+            Row(
+                modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = formatter.format(java.util.Date(record.timeMs)),
+                    style = AppTheme.typography.bodyMedium,
+                    color = AppTheme.colors.textColorSecondary,
+                )
+                Text(
+                    modifier = Modifier.padding(start = 16.dp).weight(1f),
+                    text = record.name,
+                    style = AppTheme.typography.bodyMedium,
+                    color = AppTheme.colors.textColorPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = when (record.status) {
+                        HiSharePump.Status.RECEIVED -> "已收到"
+                        HiSharePump.Status.INSTALLING -> "正在安装"
+                        HiSharePump.Status.INSTALLED -> "安装成功"
+                        HiSharePump.Status.FAILED -> "失败"
+                        HiSharePump.Status.SKIPPED -> "已跳过"
+                    },
+                    style = AppTheme.typography.bodyMedium,
+                    color = when (record.status) {
+                        HiSharePump.Status.INSTALLED -> AppTheme.colors.textColorSuccess
+                        HiSharePump.Status.FAILED -> AppTheme.colors.textColorError
+                        else -> AppTheme.colors.textColorSecondary
+                    },
+                )
+            }
+            if (record.detail.isNotEmpty()) {
+                Text(
+                    text = record.detail,
+                    style = AppTheme.typography.labelMedium,
+                    color = AppTheme.colors.textColorSecondary,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -161,6 +250,11 @@ private fun AppsScreen(
     onAction: (AppEntry, Action) -> Unit,
     onToggleApkQrCode: () -> Unit,
     onInstallMarket: () -> Unit,
+    onHiShareChange: (Boolean) -> Unit = {},
+    onHiShareToggleRecords: () -> Unit = {},
+    onHiShareClearRecords: () -> Unit = {},
+    onHiShareExportLog: () -> Unit = {},
+    onHiShareInfo: () -> Unit = {},
 ) {
     // 点某一行 → 展开该行的操作按钮（再点一次或点另一个应用就收起/换行）。
     // 2026-11-16 用户要求：按钮常驻在行尾太占地方，改成下拉展开。
@@ -219,6 +313,59 @@ private fun AppsScreen(
                         color = AppTheme.colors.textColorSecondary,
                     )
                 }
+            }
+
+            SectionTitle(
+                modifier = Modifier.padding(top = 24.dp),
+                text = "华为分享（局域网接收）",
+            )
+
+            Row(
+                modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SelectionText(
+                    modifier = Modifier.weight(1f),
+                    text = "手机用「华为分享」直接把 APK 发到车机，收到后自动安装",
+                    showInfoButton = true,
+                    infoClickListen = {
+                        onHiShareInfo()
+                    },
+                )
+            }
+
+            SwitchGroup(
+                modifier = Modifier.padding(top = 8.dp),
+                check = uiState.hiShareOn,
+                title = "允许手机分享 APK 到这台车机",
+                description = if (uiState.hiShareOn) {
+                    if (uiState.hiShareReady) {
+                        "已开启：手机「华为分享」里能看到「PSA工具箱」，选它发送即可"
+                    } else {
+                        "已开启：正在启动接收端，稍等几秒再在手机上找"
+                    }
+                } else {
+                    "已关闭：手机里看不到这台车机"
+                },
+                onCheckedChange = { onHiShareChange(it) },
+            )
+
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    text = if (uiState.hiShareExpanded) "收起记录" else "查看记录",
+                ) { onHiShareToggleRecords() }
+                TextButton(text = "导出诊断日志") { onHiShareExportLog() }
+                if (uiState.hiShareExpanded && uiState.hiShareRecent.isNotEmpty()) {
+                    TextButton(text = "清空记录") { onHiShareClearRecords() }
+                }
+            }
+
+            if (uiState.hiShareExpanded) {
+                HiShareRecordList(records = uiState.hiShareRecent)
             }
 
             SectionTitle(
