@@ -94,7 +94,9 @@ fun PersonSettingsScreen(
         PageTitle(text = "个性设置")
 
         SectionTitle(modifier = Modifier.padding(top = 20.dp), text = "开机欢迎语")
+        // 分组标题自带一条分隔细线，紧贴下面第一行会显得"标题和开关粘在一起"（用户实测反馈）。
         SwitchGroup(
+            modifier = Modifier.padding(top = 16.dp),
             check = uiState.shouldRemindCloseAss,
             title = "打开后，开机默认语音提醒关闭启停，可自定义语音内容",
             onCheckedChange = onRemindCloseAssChange

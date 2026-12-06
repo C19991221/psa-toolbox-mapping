@@ -80,13 +80,23 @@ fun SquareSwitch(
                 ),
                 shape = RoundedCornerShape(50)
             )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = isEnable && interactive
-            ) {
-                if (interactive) onCheckedChange(!isSelect)
-            },
+            // 只在真由自己处理点击时才挂 clickable。
+            // 挂一个 `enabled = false` 的 clickable 是不够的 —— 它仍然是一个指针输入节点，
+            // 会把落在开关本体上的按下事件吃掉，外层整行的 clickable 就收不到了。
+            // 表现就是：点开关没反应，只有点到右边的说明文字才有效（用户实测反馈）。
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = isEnable
+                    ) {
+                        onCheckedChange(!isSelect)
+                    }
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
