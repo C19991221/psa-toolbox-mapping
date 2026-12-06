@@ -120,6 +120,10 @@ object HiShareCore {
         runCatching {
             for (nif in Collections.list(NetworkInterface.getNetworkInterfaces())) {
                 if (!nif.isUp || nif.isLoopback) continue
+                // 只报局域网网卡。车机上还有三个蜂窝网卡（ccmni1~3，10.139.x/10.209.x），
+                // 报上去协议层会往 10.255.255.255 广播（纯浪费），而且 net::allows()
+                // 会因此放行 10.x 段的连接。第一版就是全报，实测日志里能看到这两行。
+                if (!isLanInterface(nif.name)) continue
                 for (addr in Collections.list(nif.getInetAddresses())) {
                     if (addr !is Inet4Address || addr.isLoopbackAddress) continue
                     val prefix = prefixLength(nif)
@@ -146,6 +150,21 @@ object HiShareCore {
             lock.acquire()
             multicastLock = lock
         }.onFailure { Log.w(TAG, "组播锁获取失败", it) }
+    }
+
+    /**
+     * 只认局域网网卡：WiFi（`wlan0`/`wlan1`/`ap0`/`swlan0`）、以太网（`eth0`）、
+     * 以及华为/高通的 `wifi` 别名。
+     *
+     * 车机上有 `ccmni1~3` 三个蜂窝网卡（10.139.x/10.209.x）与 `p2p0`（WiFi Direct，
+     * 地址是假的），这些都不该参与华为分享发现：广播到 10.255.255.255 是纯浪费，
+     * 而且协议层 `net::allows()` 用的是这份网卡列表，放进来等于放行 10.x 段。
+     */
+    private fun isLanInterface(name: String): Boolean {
+        val n = name.lowercase()
+        if (n.startsWith("wlan") || n.startsWith("eth") || n.startsWith("ap")) return true
+        if (n.startsWith("swlan") || n.startsWith("wifi")) return true
+        return false
     }
 
     private fun prefixLength(nif: NetworkInterface): Int =
