@@ -34,6 +34,9 @@ object Utils {
     const val FUEL_PROMPT_KEY = "fuel_prompt_enabled"
     const val FUEL_TANK_KEY = "fuel_tank_liters"
     const val FUEL_TANK_DEFAULT = 53
+
+    /** 上次用过的油价（分/升），加油弹窗与补录弹窗拿它当默认值。 */
+    const val FUEL_LAST_PRICE_KEY = "fuel_last_price_cents"
     const val SERVICE_TAG: String = "PSAToolBoxService"
     const val WORKSPACE = "core_file_temp"
     const val ACTION_APK_INSTALL_STARTED = "com.bandwa.openadb.ACTION_APK_INSTALL_STARTED"

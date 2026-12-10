@@ -30,6 +30,8 @@ class FuelLedgerViewModel @Inject constructor(
             it.copy(
                 promptEnabled = prefs.getBoolean(Utils.FUEL_PROMPT_KEY, false),
                 tankLiters = prefs.getInt(Utils.FUEL_TANK_KEY, Utils.FUEL_TANK_DEFAULT),
+                lastPricePerLiterCents = prefs.getInt(Utils.FUEL_LAST_PRICE_KEY, 0)
+                    .takeIf { price -> price > 0 },
             )
         }
         reload()
@@ -62,39 +64,69 @@ class FuelLedgerViewModel @Inject constructor(
         reload()
     }
 
-    fun updateEntryAmount(entry: FuelLedger.Entry, amount: Int) = viewModelScope.launch {
-        val updated = withContext(Dispatchers.IO) { FuelLedger.updateAmount(context, entry, amount) }
-        val message = if (updated) "已更新金额 ¥$amount" else "保存失败，请重试"
+    fun updateEntryAmount(
+        entry: FuelLedger.Entry,
+        amountCents: Int,
+        pricePerLiterCents: Int? = entry.pricePerLiterCents,
+        litersCenti: Int? = entry.litersCenti,
+    ) = viewModelScope.launch {
+        rememberPrice(pricePerLiterCents)
+        val updated = withContext(Dispatchers.IO) {
+            FuelLedger.updateAmount(context, entry, amountCents, pricePerLiterCents, litersCenti)
+        }
+        val message = if (updated) {
+            "已更新金额 ${FuelLedger.formatYuanWithSymbol(amountCents)}"
+        } else {
+            "保存失败，请重试"
+        }
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         reload()
     }
 
-    fun addManualEntry(amount: Int) = viewModelScope.launch {
+    fun addManualEntry(
+        amountCents: Int,
+        pricePerLiterCents: Int? = null,
+        litersCenti: Int? = null,
+    ) = viewModelScope.launch {
+        rememberPrice(pricePerLiterCents)
         val appended = withContext(Dispatchers.IO) {
             FuelLedger.append(
                 context,
                 FuelLedger.Entry(
                     timestamp = System.currentTimeMillis(),
-                    amount = amount,
+                    amountCents = amountCents,
                     percentBefore = -1,
                     percentAfter = -1,
                     totalMileageKm = null,
                     manual = true,
+                    pricePerLiterCents = pricePerLiterCents,
+                    litersCenti = litersCenti,
                 ),
             )
         }
         if (appended) {
-            Toast.makeText(context, "已补录加油 ¥$amount", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                "已补录加油 ${FuelLedger.formatYuanWithSymbol(amountCents)}",
+                Toast.LENGTH_SHORT,
+            ).show()
         }
         reload()
+    }
+
+    /** 记住这次填的油价，下次弹窗直接带出来，用户不用每次重填。 */
+    private fun rememberPrice(pricePerLiterCents: Int?) {
+        if (pricePerLiterCents == null || pricePerLiterCents <= 0) return
+        prefs.edit().putInt(Utils.FUEL_LAST_PRICE_KEY, pricePerLiterCents).apply()
+        _uiState.update { it.copy(lastPricePerLiterCents = pricePerLiterCents) }
     }
 
     private fun FuelLedgerUIState.withDerived(
         entries: List<FuelLedger.Entry>,
         tankLiters: Int,
     ): FuelLedgerUIState {
-        val totalAmount = entries.sumOf { it.amount }
-        val averageAmount = if (entries.isEmpty()) 0 else totalAmount / entries.size
+        val totalCents = entries.sumOf { it.amountCents }
+        val averageCents = if (entries.isEmpty()) 0 else totalCents / entries.size
         val segments = FuelLedger.consumptionByEntry(entries, tankLiters)
         val averagePer100Km = if (segments.isEmpty()) {
             null
@@ -114,8 +146,8 @@ class FuelLedgerViewModel @Inject constructor(
         return copy(
             entries = entries,
             segments = segments,
-            totalAmount = totalAmount,
-            averageAmount = averageAmount,
+            totalCents = totalCents,
+            averageCents = averageCents,
             averagePer100Km = averagePer100Km,
             averageCostPerKm = averageCostPerKm,
             tankLiters = tankLiters,

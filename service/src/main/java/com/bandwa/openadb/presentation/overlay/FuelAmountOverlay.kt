@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,7 +65,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
-import com.bandwa.openadb.component.FuelAmountInput
+import com.bandwa.openadb.component.FuelEntryForm
+import com.bandwa.openadb.component.FuelEntryValue
 import kotlinx.coroutines.flow.StateFlow
 import com.bandwa.openadb.component.TextButton
 import com.bandwa.openadb.presentation.ui.AppTheme
@@ -96,8 +99,9 @@ object FuelAmountOverlay {
         context: Context,
         percentBefore: Int,
         percentAfter: StateFlow<Int>,
-        defaultAmount: Int = 200,
-        onConfirm: (Int) -> Unit,
+        initialAmountCents: Int = 20000,
+        lastPricePerLiterCents: Int? = null,
+        onConfirm: (amountCents: Int, pricePerLiterCents: Int?, litersCenti: Int?) -> Unit,
         onDismiss: () -> Unit,
     ): Boolean {
         if (isShowing) return false
@@ -138,10 +142,11 @@ object FuelAmountOverlay {
                     FuelAmountContent(
                         percentBefore = percentBefore,
                         percentAfter = percentAfter,
-                        initialAmount = defaultAmount,
-                        onConfirm = { amount ->
+                        initialAmountCents = initialAmountCents,
+                        lastPricePerLiterCents = lastPricePerLiterCents,
+                        onConfirm = { amountCents, priceCents, litersCenti ->
                             dismiss()
-                            onConfirm(amount)
+                            onConfirm(amountCents, priceCents, litersCenti)
                         },
                         onDismiss = {
                             dismiss()
@@ -233,16 +238,25 @@ object FuelAmountOverlay {
 private fun FuelAmountContent(
     percentBefore: Int,
     percentAfter: StateFlow<Int>,
-    initialAmount: Int,
-    onConfirm: (Int) -> Unit,
+    initialAmountCents: Int,
+    lastPricePerLiterCents: Int?,
+    onConfirm: (Int, Int?, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var amount by remember { mutableIntStateOf(initialAmount) }
+    var value by remember {
+        mutableStateOf(
+            FuelEntryValue(
+                amountCents = initialAmountCents,
+                pricePerLiterCents = lastPricePerLiterCents?.takeIf { it > 0 },
+            )
+        )
+    }
     val afterPercent by percentAfter.collectAsState()
 
     val colors = AppTheme.colors
     val cardShape = RoundedCornerShape(28.dp)
     val context = LocalContext.current
+    val scrollState = rememberScrollState()
 
     Box(
         modifier = Modifier
@@ -257,7 +271,8 @@ private fun FuelAmountContent(
     ) {
         Column(
             modifier = Modifier
-                .width(560.dp)
+                .width(620.dp)
+                // 车机屏幕高度只有 720px，表单加长后必须能滚，否则按钮会被顶出屏幕。
                 .clip(cardShape)
                 .background(colors.backgroundColor)
                 .clickable(
@@ -265,28 +280,29 @@ private fun FuelAmountContent(
                     indication = null,
                     onClick = {},
                 )
-                .padding(horizontal = 36.dp, vertical = 32.dp),
+                .padding(horizontal = 32.dp, vertical = 20.dp)
+                .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "记录加油金额",
+                text = "记录加油",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.textColorPrimary,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = "检测到油量 ${percentBefore}% → ${afterPercent}%",
                 fontSize = 16.sp,
                 color = colors.textColorSecondary,
             )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(16.dp))
 
-            FuelAmountInput(
-                initialAmount = initialAmount,
-                onAmountChange = { amount = it },
+            FuelEntryForm(
+                initial = value,
+                onValueChange = { value = it },
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.width(360.dp),
@@ -301,10 +317,10 @@ private fun FuelAmountContent(
                     modifier = Modifier.weight(1f),
                     text = "确认",
                     onclickListener = {
-                        if (amount <= 0) {
+                        if (value.amountCents <= 0) {
                             Toast.makeText(context, "请输入加油金额", Toast.LENGTH_SHORT).show()
                         } else {
-                            onConfirm(amount)
+                            onConfirm(value.amountCents, value.pricePerLiterCents, value.litersCenti)
                         }
                     },
                 )

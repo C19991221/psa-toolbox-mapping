@@ -39,7 +39,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bandwa.openadb.component.DigitStepperRow
-import com.bandwa.openadb.component.FuelAmountInput
+import com.bandwa.openadb.component.FuelEntryForm
+import com.bandwa.openadb.component.FuelEntryValue
 import com.bandwa.openadb.component.PageTitle
 import com.bandwa.openadb.component.SectionTitle
 import com.bandwa.openadb.component.SelectionText
@@ -78,8 +79,8 @@ fun FuelLedgerScreen(
     onPromptEnabledChange: (Boolean) -> Unit,
     onTankLitersChange: (Int) -> Unit,
     onDeleteEntry: (FuelLedger.Entry) -> Unit,
-    onUpdateEntryAmount: (FuelLedger.Entry, Int) -> Unit,
-    onAddManualEntry: (Int) -> Unit,
+    onUpdateEntryAmount: (FuelLedger.Entry, Int, Int?, Int?) -> Unit,
+    onAddManualEntry: (Int, Int?, Int?) -> Unit,
 ) {
     var pendingDelete by remember { mutableStateOf<FuelLedger.Entry?>(null) }
     var editingEntry by remember { mutableStateOf<FuelLedger.Entry?>(null) }
@@ -134,7 +135,7 @@ fun FuelLedgerScreen(
             StatItem(
                 modifier = Modifier.weight(1f),
                 label = "累计加油",
-                value = "¥${uiState.totalAmount}",
+                value = FuelLedger.formatYuanWithSymbol(uiState.totalCents),
             )
             StatItem(
                 modifier = Modifier.weight(1f),
@@ -144,7 +145,7 @@ fun FuelLedgerScreen(
             StatItem(
                 modifier = Modifier.weight(1f),
                 label = "平均每次",
-                value = if (uiState.entries.isEmpty()) "—" else "¥${uiState.averageAmount}",
+                value = if (uiState.entries.isEmpty()) "—" else FuelLedger.formatYuanWithSymbol(uiState.averageCents),
             )
             StatItem(
                 modifier = Modifier.weight(1f),
@@ -217,7 +218,7 @@ fun FuelLedgerScreen(
         LiquidDialog(
             onDismissRequest = { pendingDelete = null },
             title = "删除记录",
-            content = "确定删除 ${dateFormat.format(Date(entry.timestamp))} 的${if (entry.skipped) "跳过" else " ¥${entry.amount} "}记录吗？",
+            content = "确定删除 ${dateFormat.format(Date(entry.timestamp))} 的${if (entry.skipped) "跳过" else " ${FuelLedger.formatYuanWithSymbol(entry.amountCents)} "}记录吗？",
             confirmText = "删除",
             danger = true,
             onConfirm = {
@@ -230,18 +231,27 @@ fun FuelLedgerScreen(
     }
 
     editingEntry?.let { entry ->
-        val known = entry.amount > 0 && !entry.skipped
+        val known = entry.amountCents > 0 && !entry.skipped
         FuelAmountDialog(
-            title = if (known) "修改加油金额" else "补充加油金额",
+            title = if (known) "修改加油记录" else "补充加油记录",
             subtitle = if (entry.manual) {
                 dateFormat.format(Date(entry.timestamp))
             } else {
                 "${dateFormat.format(Date(entry.timestamp))} · 油量 ${entry.percentBefore}% → ${entry.percentAfter}%"
             },
-            initialAmount = if (known) entry.amount else 200,
+            initial = FuelEntryValue(
+                amountCents = if (known) entry.amountCents else 20000,
+                pricePerLiterCents = entry.pricePerLiterCents ?: uiState.lastPricePerLiterCents,
+                litersCenti = entry.litersCenti,
+            ),
             onDismiss = { editingEntry = null },
-            onConfirm = { amount ->
-                onUpdateEntryAmount(entry, amount)
+            onConfirm = { value ->
+                onUpdateEntryAmount(
+                    entry,
+                    value.amountCents,
+                    value.pricePerLiterCents,
+                    value.litersCenti,
+                )
                 editingEntry = null
             },
         )
@@ -260,12 +270,19 @@ fun FuelLedgerScreen(
 
     if (showManualEntry) {
         FuelAmountDialog(
-            title = "补录加油金额",
+            title = "补录加油记录",
             subtitle = "用于没有弹窗提醒或误触取消的情况",
-            initialAmount = 200,
+            initial = FuelEntryValue(
+                amountCents = 20000,
+                pricePerLiterCents = uiState.lastPricePerLiterCents,
+            ),
             onDismiss = { showManualEntry = false },
-            onConfirm = { amount ->
-                onAddManualEntry(amount)
+            onConfirm = { value ->
+                onAddManualEntry(
+                    value.amountCents,
+                    value.pricePerLiterCents,
+                    value.litersCenti,
+                )
                 showManualEntry = false
             }
         )
@@ -276,13 +293,14 @@ fun FuelLedgerScreen(
 private fun FuelAmountDialog(
     title: String,
     subtitle: String,
-    initialAmount: Int,
+    initial: FuelEntryValue,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
+    onConfirm: (FuelEntryValue) -> Unit,
 ) {
-    var amount by remember { mutableIntStateOf(initialAmount) }
+    var value by remember { mutableStateOf(initial) }
     val colors = AppTheme.colors
     val context = LocalContext.current
+    val scrollState = rememberScrollState()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -290,10 +308,13 @@ private fun FuelAmountDialog(
     ) {
         Column(
             modifier = Modifier
-                .width(560.dp)
+                .width(620.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .background(colors.backgroundColor)
-                .padding(horizontal = 36.dp, vertical = 24.dp),
+                // 车机屏幕上弹窗必须留出上下边距；内容太高时允许滚动，
+                // 不能让按钮被挤出屏幕（之前 560dp 宽 + 全套表单就会顶到底）。
+                .padding(horizontal = 32.dp, vertical = 20.dp)
+                .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -301,20 +322,21 @@ private fun FuelAmountDialog(
                 style = AppTheme.typography.headlineLarge,
                 color = colors.textColorPrimary,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 style = AppTheme.typography.bodyLarge,
                 color = colors.textColorSecondary,
+                textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
-            FuelAmountInput(
-                initialAmount = initialAmount,
-                onAmountChange = { amount = it },
+            FuelEntryForm(
+                initial = initial,
+                onValueChange = { value = it },
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.width(360.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -328,10 +350,10 @@ private fun FuelAmountDialog(
                     modifier = Modifier.weight(1f),
                     text = "确认",
                     onclickListener = {
-                        if (amount <= 0) {
+                        if (value.amountCents <= 0) {
                             Toast.makeText(context, "请输入加油金额", Toast.LENGTH_SHORT).show()
                         } else {
-                            onConfirm(amount)
+                            onConfirm(value)
                         }
                     },
                 )
@@ -359,7 +381,7 @@ private fun FuelEntryRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (entry.skipped) "未记录金额" else "¥${entry.amount}",
+                text = if (entry.skipped) "未记录金额" else FuelLedger.formatYuanWithSymbol(entry.amountCents),
                 style = AppTheme.typography.headlineLarge,
                 color = if (entry.skipped) AppTheme.colors.textColorSecondary else AppTheme.colors.textColorPrimary
             )
@@ -390,14 +412,27 @@ private fun FuelEntryRow(
                 entry.skipped -> "已跳过 · ${entry.percentBefore}% → ${entry.percentAfter}%"
                 else -> "油量 ${entry.percentBefore}% → ${entry.percentAfter}%"
             }
-            val liters = FuelLedger.refueledLiters(entry, tankLiters)
+            // 优先用用户填的真实升数（标注「实加油量」），没有才退回按百分比估算。
+            val liters = FuelLedger.litersOf(entry, tankLiters)
             Text(
-                text = liters?.let {
-                    String.format(Locale.getDefault(), "%s（约 %.1f L）", percentText, it)
+                text = liters?.let { (litersValue, actual) ->
+                    val suffix = if (actual) "实加" else "约"
+                    String.format(Locale.getDefault(), "%s（%s %.2f L）", percentText, suffix, litersValue)
                 } ?: percentText,
                 style = AppTheme.typography.titleMedium,
                 color = AppTheme.colors.textColorSecondary
             )
+            entry.pricePerLiterCents?.let { priceCents ->
+                Text(
+                    text = String.format(
+                        Locale.getDefault(),
+                        "油价 %s 元/L",
+                        FuelLedger.formatYuan(priceCents),
+                    ),
+                    style = AppTheme.typography.bodyMedium,
+                    color = AppTheme.colors.textColorSecondary
+                )
+            }
             entry.totalMileageKm?.let { mileage ->
                 Text(
                     text = "总里程 ${mileage.toInt()} km",
@@ -488,7 +523,7 @@ private fun FuelTrendCard(
                 // 有记录但算不出油耗：先把「每次加油的金额」画出来，这张卡片不至于空着。
                 val recent = entries.take(8).reversed()
                 TrendBars(
-                    values = recent.map { it.amount.toFloat() },
+                    values = recent.map { it.amountYuan },
                     labels = recent.map { dayFormat.format(Date(it.timestamp)) },
                     valueText = { String.format(Locale.getDefault(), "¥%.0f", it) },
                     highlightOverAverage = false,
@@ -708,8 +743,8 @@ fun FuelLedgerScreenPreview() {
             onPromptEnabledChange = {},
             onTankLitersChange = {},
             onDeleteEntry = {},
-            onUpdateEntryAmount = { _, _ -> },
-            onAddManualEntry = {},
+            onUpdateEntryAmount = { _, _, _, _ -> },
+            onAddManualEntry = { _, _, _ -> },
         )
     }
 }

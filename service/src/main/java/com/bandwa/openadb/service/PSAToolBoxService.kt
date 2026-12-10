@@ -467,7 +467,10 @@ class PSAToolBoxService : Service() {
                 context = this,
                 percentBefore = pendingOilBefore,
                 percentAfter = pendingOilAfterFlow,
-                onConfirm = { amount ->
+                lastPricePerLiterCents = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .getInt(Utils.FUEL_LAST_PRICE_KEY, 0)
+                    .takeIf { it > 0 },
+                onConfirm = { amountCents, priceCents, litersCenti ->
                     fuelOverlayShowing = false
                     setFuelLastFillAt()
                     setFuelRefLow(pendingOilAfterFlow.value)
@@ -475,7 +478,9 @@ class PSAToolBoxService : Service() {
                         this,
                         FuelLedger.Entry(
                             timestamp = System.currentTimeMillis(),
-                            amount = amount,
+                            amountCents = amountCents,
+                            pricePerLiterCents = priceCents,
+                            litersCenti = litersCenti,
                             percentBefore = pendingOilBefore,
                             percentAfter = pendingOilAfterFlow.value,
                             totalMileageKm = currentMileageKm(),
@@ -483,9 +488,15 @@ class PSAToolBoxService : Service() {
                     )
                     Toast.makeText(
                         this,
-                        if (saved) "已记录加油 ¥$amount" else "记录保存失败，可在手动补录中补录",
+                        if (saved) "已记录加油 ${FuelLedger.formatYuanWithSymbol(amountCents)}" else "记录保存失败，可在手动补录中补录",
                         Toast.LENGTH_SHORT,
                     ).show()
+                    priceCents?.takeIf { it > 0 }?.let { cents ->
+                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                            .edit()
+                            .putInt(Utils.FUEL_LAST_PRICE_KEY, cents)
+                            .apply()
+                    }
                 },
                 onDismiss = {
                     fuelOverlayShowing = false
@@ -496,7 +507,7 @@ class PSAToolBoxService : Service() {
                         this,
                         FuelLedger.Entry(
                             timestamp = System.currentTimeMillis(),
-                            amount = 0,
+                            amountCents = 0,
                             percentBefore = pendingOilBefore,
                             percentAfter = pendingOilAfterFlow.value,
                             totalMileageKm = currentMileageKm(),
