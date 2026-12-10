@@ -243,6 +243,7 @@ private fun DigitColumn(
     boxWidth: Dp,
     boxHeight: Dp,
     textStyle: TextStyle,
+    dimmed: Boolean = false,
 ) {
     var increasing by remember { mutableStateOf(true) }
     var accumulated by remember { mutableFloatStateOf(0f) }
@@ -297,7 +298,7 @@ private fun DigitColumn(
                     text = d.toString(),
                     style = textStyle,
                     textAlign = TextAlign.Center,
-                    color = colors.textColorPrimary,
+                    color = if (dimmed) colors.textColorSecondary else colors.textColorPrimary,
                 )
             }
         }
@@ -333,10 +334,10 @@ private fun StepButton(
 }
 
 /**
- * 一行可留空的数值，例如 `油价  [0][7].[9][9] 元/L  [填/清空]`。
+ * 一行可留空的数值，例如 `油价  [0][7].[9][9] 元/L  [清空]`。
  *
- * 未填时显示 `--`，右边的按钮变成「填入」并给一个合理的默认值；
- * 已填时按钮变成「清空」，把两项换算关系断掉。
+ * 未填时**也把数字轮盘画出来**（按默认值的灰字），用户直接点 +/− 或上下拖就能开始输入；
+ * 之前的写法未填时只有一行「--」和一个「填入」，在车机上等于「这一项没法输」。
  */
 @Composable
 private fun AuxiliaryStepperRow(
@@ -349,7 +350,8 @@ private fun AuxiliaryStepperRow(
 ) {
     val colors = AppTheme.colors
     val unset = cents == null || cents <= 0
-    val value = cents ?: 0
+    // 未填时用默认值把轮盘撑起来，但保持「未填」的语义（不参与换算，直到用户真的改一位）。
+    val value: Int = cents?.takeIf { it > 0 } ?: defaultCents
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -359,69 +361,61 @@ private fun AuxiliaryStepperRow(
             modifier = Modifier.width(74.dp),
         )
 
-        if (unset) {
-            Text(
-                text = "--",
-                style = AppTheme.typography.headlineLarge,
-                color = colors.textColorSecondary,
-                modifier = Modifier.width(120.dp),
-                textAlign = TextAlign.Center,
-            )
-        } else {
-            // 单位按「分」切片：整数部分 integerDigits 位，小数固定两位。
-            // place 是「第几位小数」的偏移：整数位 place≥0，Decimal 后 place<0。
-            val units = ArrayList<Int>()
-            for (place in (integerDigits - 1) downTo -2) {
-                var unitValue = 1
-                repeat(place + 2) { unitValue *= 10 }
-                units.add(unitValue)
-            }
+        // 单位按「分」切片：整数部分 integerDigits 位，小数固定两位。
+        // place 是「第几位小数」的偏移：整数位 place≥0，Decimal 后 place<0。
+        val units = ArrayList<Int>()
+        for (place in (integerDigits - 1) downTo -2) {
+            var unitValue = 1
+            repeat(place + 2) { unitValue *= 10 }
+            units.add(unitValue)
+        }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                units.forEachIndexed { index, unitValue ->
-                    if (index == integerDigits) {
-                        Text(
-                            text = ".",
-                            style = AppTheme.typography.headlineLarge,
-                            color = colors.textColorPrimary,
-                        )
-                    }
-                    val digit = (value / unitValue) % 10
-                    DigitColumn(
-                        digit = digit,
-                        onStep = { delta ->
-                            val next = stepUnit(value, unitValue, digit, delta)
-                            onCentsChange(if (next <= 0) defaultCents else next)
-                        },
-                        boxWidth = 38.dp,
-                        boxHeight = 52.dp,
-                        textStyle = AppTheme.typography.headlineLarge,
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            units.forEachIndexed { index, unitValue ->
+                if (index == integerDigits) {
+                    Text(
+                        text = ".",
+                        style = AppTheme.typography.headlineLarge,
+                        color = if (unset) colors.textColorSecondary else colors.textColorPrimary,
                     )
                 }
+                val digit = (value / unitValue) % 10
+                DigitColumn(
+                    digit = digit,
+                    onStep = { delta ->
+                        val next = stepUnit(value, unitValue, digit, delta)
+                        // 未填时第一下就从默认值开始算，用户不必先点「填入」。
+                        onCentsChange(if (next <= 0) defaultCents else next)
+                    },
+                    boxWidth = 38.dp,
+                    boxHeight = 52.dp,
+                    textStyle = AppTheme.typography.headlineLarge,
+                    dimmed = unset,
+                )
             }
         }
 
         Spacer(Modifier.width(8.dp))
         Text(
-            text = unit,
+            text = if (unset) "$unit（未填）" else unit,
             style = AppTheme.typography.bodyLarge,
             color = colors.textColorSecondary,
         )
 
-        Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .clickable {
-                    onCentsChange(if (unset) defaultCents else null)
-                }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = if (unset) "填入" else "清空",
-                style = AppTheme.typography.bodyMedium,
-                color = if (unset) colors.textColorAccent else colors.textColorSecondary,
-            )
+        if (!unset) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onCentsChange(null) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "清空",
+                    style = AppTheme.typography.bodyMedium,
+                    color = colors.textColorSecondary,
+                )
+            }
         }
     }
 }

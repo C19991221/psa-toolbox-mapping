@@ -46,14 +46,16 @@ class FuelLedgerViewModel @Inject constructor(
     }
 
     fun setPromptEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(Utils.FUEL_PROMPT_KEY, enabled).apply()
+        // 用 commit() 而不是 apply()：apply 是异步落盘，用户切完开关立刻退出/强停进程时
+        // 这次写入可能还没写进文件，下次进来开关又变回关闭（实测反馈过）。
+        prefs.edit().putBoolean(Utils.FUEL_PROMPT_KEY, enabled).commit()
         _uiState.update { it.copy(promptEnabled = enabled) }
         val message = if (enabled) "已开启加油记账提醒" else "已关闭加油记账提醒"
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     fun setTankLiters(liters: Int) {
-        prefs.edit().putInt(Utils.FUEL_TANK_KEY, liters).apply()
+        prefs.edit().putInt(Utils.FUEL_TANK_KEY, liters).commit()
         _uiState.update {
             it.withDerived(it.entries, liters)
         }

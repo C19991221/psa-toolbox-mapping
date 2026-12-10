@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -259,6 +261,8 @@ private fun FuelAmountContent(
     val cardShape = RoundedCornerShape(28.dp)
     val context = LocalContext.current
     val scrollState = rememberScrollState()
+    // 按屏幕高度算上限：车机 720px 屏约 432dp、手机横屏约 518dp。写死会有一头被裁。
+    val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.9f).dp
 
     Box(
         modifier = Modifier
@@ -273,43 +277,53 @@ private fun FuelAmountContent(
     ) {
         Column(
             modifier = Modifier
-                // 车机 1920x720 用 620dp；手机上如果固定 620 会横向截断。
+                // 车机 1920x720 用 620dp；手机上固定 620dp 会横向截断。
+                // 高度也必须限住：车机只有 720px 高，表单加长后不滚就会把按钮顶出屏幕。
                 .widthIn(max = 620.dp)
                 .fillMaxWidth(0.94f)
-                // 车机屏幕高度只有 720px，表单加长后必须能滚，否则按钮会被顶出屏幕。
+                .heightIn(max = maxCardHeight)
                 .clip(cardShape)
                 .background(colors.backgroundColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
-                )
-                .padding(horizontal = 32.dp, vertical = 20.dp)
-                .verticalScroll(scrollState),
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = "记录加油",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.textColorPrimary,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "检测到油量 ${percentBefore}% → ${afterPercent}%",
-                fontSize = 16.sp,
-                color = colors.textColorSecondary,
-            )
-            Spacer(Modifier.height(16.dp))
+            // 只有表单区滚动，按钮行固定在底部 —— 否则要滚到最底才能点「确认」。
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 32.dp, vertical = 20.dp)
+                    .verticalScroll(scrollState),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "记录加油",
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textColorPrimary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "检测到油量 ${percentBefore}% → ${afterPercent}%",
+                    fontSize = 16.sp,
+                    color = colors.textColorSecondary,
+                )
+                Spacer(Modifier.height(16.dp))
 
-            FuelEntryForm(
-                initial = value,
-                onValueChange = { value = it },
-            )
+                FuelEntryForm(
+                    initial = value,
+                    onValueChange = { value = it },
+                )
+            }
             Spacer(Modifier.height(16.dp))
 
             Row(
-                modifier = Modifier.width(360.dp),
+                modifier = Modifier
+                    .width(360.dp)
+                    .padding(bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 TextButton(
