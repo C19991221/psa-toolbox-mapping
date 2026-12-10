@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +40,23 @@ import androidx.compose.ui.unit.dp
 import com.bandwa.openadb.presentation.ui.AppTheme
 import com.bandwa.openadb.util.FuelLedger
 import kotlin.math.abs
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 数字轮盘的唯一样式。
+//
+// 这里刻意把尺寸、字号、圆角、按钮高度全部做成常量：补录弹窗、加油后弹窗、
+// 油箱容量弹窗必须长得一模一样。之前三处各写各的（62×52 / 34×52 / 92×92，
+// 按钮一会儿上下叠、一会儿左右排，字号一会儿 displayLarge 一会儿 headlineLarge），
+// 同一个人打开三个框会以为是三个软件。
+//
+// 结构统一为「每位数字一列：上面 +、中间数字、下面 −」——加油金额离不开逐位进位
+// （把百位从 2 拨到 3），所以不能退化成「整行一个 ±1 分」。
+// ─────────────────────────────────────────────────────────────────────────────
+private val DigitBoxWidth = 48.dp
+private val DigitBoxHeight = 48.dp
+private val DigitSpacing = 4.dp
+private val StepButtonHeight = 20.dp
+private val DigitCorner = 12.dp
 
 /**
  * 加油记账的表单值。金额单位是**分**，油价是**分/升**，升数是**0.01 升**。
@@ -88,14 +106,9 @@ fun FuelEntryForm(
                 }
                 emit(amountCents, priceCents, litersCenti)
             },
-            boxWidth = 62.dp,
-            boxHeight = 52.dp,
-            spacing = 6.dp,
-            textStyle = AppTheme.typography.displayLarge,
-            buttonHeight = 26.dp,
         )
 
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = "¥ " + FuelLedger.formatYuan(amountCents),
             style = AppTheme.typography.headlineLarge,
@@ -106,7 +119,7 @@ fun FuelEntryForm(
             return@Column
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(10.dp))
 
         // ── 油价（可空）──
         AuxiliaryStepperRow(
@@ -128,7 +141,7 @@ fun FuelEntryForm(
             },
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         // ── 加油量（可空）──
         AuxiliaryStepperRow(
@@ -169,20 +182,15 @@ fun FuelEntryForm(
 fun CentsStepperRow(
     cents: Int,
     onChange: (Int) -> Unit,
-    boxWidth: Dp = 68.dp,
-    boxHeight: Dp = 92.dp,
-    spacing: Dp = 6.dp,
-    textStyle: TextStyle = AppTheme.typography.displayLarge,
-    buttonHeight: Dp = 42.dp,
 ) {
     // 从「百元」到「分」的单位，单位是分。
     val units = listOf(10000, 1000, 100, 10, 1)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DigitSpacing)) {
         units.forEachIndexed { index, unit ->
             if (index == 3) {
                 Text(
                     text = ".",
-                    style = textStyle,
+                    style = AppTheme.typography.headlineLarge,
                     color = AppTheme.colors.textColorPrimary,
                 )
             }
@@ -190,29 +198,22 @@ fun CentsStepperRow(
             DigitColumn(
                 digit = digit,
                 onStep = { delta -> onChange(stepUnit(cents, unit, digit, delta)) },
-                boxWidth = boxWidth,
-                boxHeight = boxHeight,
-                textStyle = textStyle,
-                buttonHeight = buttonHeight,
             )
         }
     }
 }
 
 /**
- * 三位整数轮盘（油箱容量）。保留旧签名，`FuelLedgerRoute` 的油箱弹窗还在用。
+ * 三位整数轮盘（油箱容量）。与金额轮盘同一套尺寸，只是没有小数点。
  */
 @Composable
 fun DigitStepperRow(
     initialValue: Int,
     onValueChange: (Int) -> Unit,
-    boxWidth: Dp = 92.dp,
-    boxHeight: Dp = 92.dp,
-    spacing: Dp = 18.dp,
 ) {
     var value by remember(initialValue) { mutableStateOf(initialValue.coerceAtLeast(0)) }
     val units = listOf(100, 10, 1)
-    Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(DigitSpacing)) {
         units.forEach { unit ->
             val digit = (value / unit) % 10
             DigitColumn(
@@ -221,9 +222,6 @@ fun DigitStepperRow(
                     value = stepUnit(value, unit, digit, delta)
                     onValueChange(value)
                 },
-                boxWidth = boxWidth,
-                boxHeight = boxHeight,
-                textStyle = AppTheme.typography.displayLarge,
             )
         }
     }
@@ -238,17 +236,17 @@ private fun stepUnit(value: Int, unit: Int, digit: Int, delta: Int): Int {
 
 /**
  * 一个数字位：上面加号、下面减号，中间数字可以上下拖动。
+ *
+ * 三个弹窗（补录、加油后提醒、油箱容量）都用这一个，尺寸不接受外部覆盖 —— 要改一起改。
  */
 @Composable
 private fun DigitColumn(
     digit: Int,
     onStep: (Int) -> Unit,
-    boxWidth: Dp,
-    boxHeight: Dp,
-    textStyle: TextStyle,
     dimmed: Boolean = false,
-    showButtons: Boolean = true,
-    buttonHeight: Dp = 42.dp,
+    boxWidth: Dp = DigitBoxWidth,
+    boxHeight: Dp = DigitBoxHeight,
+    textStyle: TextStyle = AppTheme.typography.headlineLarge,
 ) {
     var increasing by remember { mutableStateOf(true) }
     var accumulated by remember { mutableFloatStateOf(0f) }
@@ -260,20 +258,18 @@ private fun DigitColumn(
     val currentOnStep by rememberUpdatedState(onStep)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (showButtons) {
-            StepButton(symbol = "+", width = boxWidth, height = buttonHeight) {
-                increasing = true
-                onStep(1)
-            }
-            Spacer(Modifier.height(4.dp))
+        StepButton(symbol = "+", width = boxWidth) {
+            increasing = true
+            onStep(1)
         }
+        Spacer(Modifier.height(2.dp))
         Box(
             modifier = Modifier
                 .width(boxWidth)
                 .height(boxHeight)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(DigitCorner))
                 .background(colors.tabBackgroundColor)
-                .border(2.dp, colors.glassBorderColor, RoundedCornerShape(16.dp))
+                .border(2.dp, colors.glassBorderColor, RoundedCornerShape(DigitCorner))
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragEnd = { accumulated = 0f },
@@ -309,12 +305,10 @@ private fun DigitColumn(
                 )
             }
         }
-        if (showButtons) {
-            Spacer(Modifier.height(4.dp))
-            StepButton(symbol = "−", width = boxWidth, height = buttonHeight) {
-                increasing = false
-                onStep(-1)
-            }
+        Spacer(Modifier.height(2.dp))
+        StepButton(symbol = "−", width = boxWidth) {
+            increasing = false
+            onStep(-1)
         }
     }
 }
@@ -323,15 +317,14 @@ private fun DigitColumn(
 private fun StepButton(
     symbol: String,
     width: Dp,
-    height: Dp = 42.dp,
     onClick: () -> Unit,
 ) {
     val colors = AppTheme.colors
     Box(
         modifier = Modifier
             .width(width)
-            .height(height)
-            .clip(RoundedCornerShape(12.dp))
+            .height(StepButtonHeight)
+            .clip(RoundedCornerShape(DigitCorner))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -344,14 +337,12 @@ private fun StepButton(
 }
 
 /**
- * 一行可留空的数值，例如 `油价 [−] 07.99 [+] 元/L  清空`。
+ * 一行可留空的数值，例如 `油价  [+][+][+][+]  元/L  清空`（每位数字自带上下加减）。
  *
- * 三个要点（都是实机踩出来的）：
+ * 两个要点（都是实机踩出来的）：
  * 1. **未填时也把数字轮盘画出来**（灰字、按默认值），用户直接加减就能输入 ——
  *    原来未填时只显示「--」和一个「填入」，等于这一项没法输。
- * 2. **加减按钮放在数字左右两侧**，不是上下 —— 上下叠会把整行撑到 140dp 高，
- *    弹窗在手机上就顶出屏幕，按钮与下面那行全看不见。
- * 3. 数字本身仍然支持上下拖动（保留滚轮手感）。
+ * 2. 数字列与金额轮盘**同一套尺寸与字号**，不再单独做一套「左右横排」的样式。
  */
 @Composable
 private fun AuxiliaryStepperRow(
@@ -372,14 +363,8 @@ private fun AuxiliaryStepperRow(
             text = label,
             style = AppTheme.typography.titleMedium,
             color = colors.textColorSecondary,
-            modifier = Modifier.width(70.dp),
+            modifier = Modifier.width(64.dp),
         )
-
-        StepButton(symbol = "−", width = 40.dp, height = 52.dp) {
-            val next = value - 1
-            onCentsChange(if (next <= 0) 0 else next)
-        }
-        Spacer(Modifier.width(6.dp))
 
         // 单位按「分」切片：整数部分 integerDigits 位，小数固定两位。
         // place 是「第几位小数」的偏移：整数位 place≥0，Decimal 后 place<0。
@@ -390,7 +375,7 @@ private fun AuxiliaryStepperRow(
             units.add(unitValue)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DigitSpacing)) {
             units.forEachIndexed { index, unitValue ->
                 if (index == integerDigits) {
                     Text(
@@ -407,33 +392,24 @@ private fun AuxiliaryStepperRow(
                         // 未填时第一下就从默认值开始算，用户不必先点「填入」。
                         onCentsChange(if (next <= 0) 0 else next)
                     },
-                    boxWidth = 34.dp,
-                    boxHeight = 52.dp,
-                    textStyle = AppTheme.typography.headlineLarge,
                     dimmed = unset,
-                    showButtons = false,
                 )
             }
         }
 
-        Spacer(Modifier.width(6.dp))
-        StepButton(symbol = "+", width = 40.dp, height = 52.dp) {
-            val next = value + 1
-            onCentsChange(next.coerceAtMost(99999))
-        }
-
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             text = if (unset) "$unit 未填" else unit,
             style = AppTheme.typography.bodyMedium,
             color = colors.textColorSecondary,
+            modifier = Modifier.widthIn(min = 56.dp),
         )
 
         if (!unset) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(DigitCorner))
                     .clickable { onCentsChange(null) }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {

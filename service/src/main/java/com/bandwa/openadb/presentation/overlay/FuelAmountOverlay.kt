@@ -19,7 +19,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,14 +26,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -50,13 +44,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -69,10 +59,10 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
+import com.bandwa.openadb.component.FuelDialogCard
 import com.bandwa.openadb.component.FuelEntryForm
 import com.bandwa.openadb.component.FuelEntryValue
 import kotlinx.coroutines.flow.StateFlow
-import com.bandwa.openadb.component.TextButton
 import com.bandwa.openadb.presentation.ui.AppTheme
 import com.bandwa.openadb.presentation.ui.LocalFontScale
 import com.bandwa.openadb.presentation.ui.LocalThemeManager
@@ -257,12 +247,7 @@ private fun FuelAmountContent(
     }
     val afterPercent by percentAfter.collectAsState()
 
-    val colors = AppTheme.colors
-    val cardShape = RoundedCornerShape(28.dp)
     val context = LocalContext.current
-    val scrollState = rememberScrollState()
-    // 按屏幕高度算上限：车机 720px 屏约 432dp、手机横屏约 518dp。写死会有一头被裁。
-    val maxCardHeight = (LocalConfiguration.current.screenHeightDp - 32).dp
 
     Box(
         modifier = Modifier
@@ -275,71 +260,27 @@ private fun FuelAmountContent(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                // 车机 1920x720 用 620dp；手机上固定 620dp 会横向截断。
-                // 高度也必须限住：车机只有 720px 高，表单加长后不滚就会把按钮顶出屏幕。
-                .widthIn(max = 620.dp)
-                .fillMaxWidth(0.94f)
-                .heightIn(max = maxCardHeight)
-                .clip(cardShape)
-                .background(colors.backgroundColor)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
-                .padding(start = 32.dp, end = 32.dp, top = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        FuelDialogCard(
+            title = "记录加油",
+            subtitle = "检测到油量 ${percentBefore}% → ${afterPercent}%",
+            modifier = Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
+            onDismiss = onDismiss,
+            onConfirm = {
+                if (value.amountCents <= 0) {
+                    Toast.makeText(context, "请输入加油金额", Toast.LENGTH_SHORT).show()
+                } else {
+                    onConfirm(value.amountCents, value.pricePerLiterCents, value.litersCenti)
+                }
+            },
         ) {
-            Text(
-                text = "记录加油",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.textColorPrimary,
+            FuelEntryForm(
+                initial = value,
+                onValueChange = { value = it },
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "检测到油量 ${percentBefore}% → ${afterPercent}%",
-                fontSize = 16.sp,
-                color = colors.textColorSecondary,
-            )
-            Spacer(Modifier.height(10.dp))
-
-            // 表单自然高度，放不下才滚动。
-            Column(
-                modifier = Modifier.verticalScroll(scrollState),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                FuelEntryForm(
-                    initial = value,
-                    onValueChange = { value = it },
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .width(360.dp)
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                TextButton(
-                    modifier = Modifier.weight(1f),
-                    text = "取消",
-                    onclickListener = onDismiss,
-                )
-                TextButton(
-                    modifier = Modifier.weight(1f),
-                    text = "确认",
-                    onclickListener = {
-                        if (value.amountCents <= 0) {
-                            Toast.makeText(context, "请输入加油金额", Toast.LENGTH_SHORT).show()
-                        } else {
-                            onConfirm(value.amountCents, value.pricePerLiterCents, value.litersCenti)
-                        }
-                    },
-                )
-            }
         }
     }
 }
