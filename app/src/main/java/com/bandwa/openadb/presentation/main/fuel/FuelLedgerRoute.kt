@@ -100,19 +100,13 @@ fun FuelLedgerScreen(
     ) {
         PageTitle(text = "油耗账本")
 
-        // 标题和「手动补录」放一行；油箱容量单独一行。
-        // 之前四项挤一行，手机宽度下「油箱容量/修改/手动补录」直接被挤出屏幕。
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SectionTitle(text = "加油记录")
-            Spacer(Modifier.weight(1f))
-            TextButton(text = "手动补录") { showManualEntry = true }
-        }
+        // ⚠ SectionTitle 内部那条下划线是 fillMaxWidth()，放进 Row 里会吃掉整行剩余宽度，
+        // 把同一行的按钮挤出屏幕（手机实测「手动补录」整条不见了）。所以标题单独一行，
+        // 操作按钮另起一行。
+        SectionTitle(text = "加油记录", modifier = Modifier.padding(top = 24.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -130,6 +124,8 @@ fun FuelLedgerScreen(
                 text = "修改",
                 onclickListener = { showTankDialog = true },
             )
+            Spacer(Modifier.weight(1f))
+            TextButton(text = "手动补录") { showManualEntry = true }
         }
 
         SwitchGroup(
