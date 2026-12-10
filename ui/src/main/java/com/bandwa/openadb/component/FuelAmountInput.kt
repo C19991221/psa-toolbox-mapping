@@ -59,6 +59,15 @@ private val StepButtonHeight = 20.dp
 private val DigitCorner = 12.dp
 
 /**
+ * 辅助行（油价 / 加油量）的固定总宽。
+ *
+ * 不能靠内容自适应：两行内容宽窄不同（油价那行多一个「清空」），又都居中，
+ * 结果两行的标签一个在 x=833、一个在 x=879 —— 视觉上就是没对齐的两列。
+ * 给同一个固定宽度 + 左对齐，两行才咬在一条竖线上。
+ */
+private val AuxRowWidth = 400.dp
+
+/**
  * 加油记账的表单值。金额单位是**分**，油价是**分/升**，升数是**0.01 升**。
  *
  * 三者互相联动（见 [FuelEntryForm]）：改任意一项，剩下两项里已知的那项参与换算。
@@ -358,7 +367,10 @@ private fun AuxiliaryStepperRow(
     // 未填时用默认值把轮盘撑起来，但保持「未填」的语义（不参与换算，直到用户真的改一位）。
     val value: Int = cents?.takeIf { it > 0 } ?: defaultCents
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.width(AuxRowWidth),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text = label,
             style = AppTheme.typography.titleMedium,
