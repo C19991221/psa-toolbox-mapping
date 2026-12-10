@@ -89,15 +89,15 @@ fun FuelEntryForm(
                 emit(amountCents, priceCents, litersCenti)
             },
             boxWidth = 68.dp,
-            boxHeight = 92.dp,
+            boxHeight = 72.dp,
             spacing = 6.dp,
             textStyle = AppTheme.typography.displayLarge,
         )
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = "¥ " + FuelLedger.formatYuan(amountCents),
-            style = AppTheme.typography.displayMedium,
+            style = AppTheme.typography.headlineLarge,
             color = AppTheme.colors.textColorAccent,
         )
 
@@ -105,7 +105,7 @@ fun FuelEntryForm(
             return@Column
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(8.dp))
 
         // ── 油价（可空）──
         AuxiliaryStepperRow(
@@ -149,7 +149,7 @@ fun FuelEntryForm(
             },
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = "油价和加油量可以不填；填了任意两项，第三项会自动算出来。",
             style = AppTheme.typography.bodyMedium,
@@ -244,6 +244,7 @@ private fun DigitColumn(
     boxHeight: Dp,
     textStyle: TextStyle,
     dimmed: Boolean = false,
+    showButtons: Boolean = true,
 ) {
     var increasing by remember { mutableStateOf(true) }
     var accumulated by remember { mutableFloatStateOf(0f) }
@@ -255,11 +256,13 @@ private fun DigitColumn(
     val currentOnStep by rememberUpdatedState(onStep)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        StepButton(symbol = "+", width = boxWidth) {
-            increasing = true
-            onStep(1)
+        if (showButtons) {
+            StepButton(symbol = "+", width = boxWidth) {
+                increasing = true
+                onStep(1)
+            }
+            Spacer(Modifier.height(4.dp))
         }
-        Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
                 .width(boxWidth)
@@ -302,10 +305,12 @@ private fun DigitColumn(
                 )
             }
         }
-        Spacer(Modifier.height(4.dp))
-        StepButton(symbol = "−", width = boxWidth) {
-            increasing = false
-            onStep(-1)
+        if (showButtons) {
+            Spacer(Modifier.height(4.dp))
+            StepButton(symbol = "−", width = boxWidth) {
+                increasing = false
+                onStep(-1)
+            }
         }
     }
 }
@@ -314,13 +319,14 @@ private fun DigitColumn(
 private fun StepButton(
     symbol: String,
     width: Dp,
+    height: Dp = 42.dp,
     onClick: () -> Unit,
 ) {
     val colors = AppTheme.colors
     Box(
         modifier = Modifier
             .width(width)
-            .height(42.dp)
+            .height(height)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -334,10 +340,14 @@ private fun StepButton(
 }
 
 /**
- * 一行可留空的数值，例如 `油价  [0][7].[9][9] 元/L  [清空]`。
+ * 一行可留空的数值，例如 `油价 [−] 07.99 [+] 元/L  清空`。
  *
- * 未填时**也把数字轮盘画出来**（按默认值的灰字），用户直接点 +/− 或上下拖就能开始输入；
- * 之前的写法未填时只有一行「--」和一个「填入」，在车机上等于「这一项没法输」。
+ * 三个要点（都是实机踩出来的）：
+ * 1. **未填时也把数字轮盘画出来**（灰字、按默认值），用户直接加减就能输入 ——
+ *    原来未填时只显示「--」和一个「填入」，等于这一项没法输。
+ * 2. **加减按钮放在数字左右两侧**，不是上下 —— 上下叠会把整行撑到 140dp 高，
+ *    弹窗在手机上就顶出屏幕，按钮与下面那行全看不见。
+ * 3. 数字本身仍然支持上下拖动（保留滚轮手感）。
  */
 @Composable
 private fun AuxiliaryStepperRow(
@@ -358,8 +368,14 @@ private fun AuxiliaryStepperRow(
             text = label,
             style = AppTheme.typography.titleMedium,
             color = colors.textColorSecondary,
-            modifier = Modifier.width(74.dp),
+            modifier = Modifier.width(70.dp),
         )
+
+        StepButton(symbol = "−", width = 40.dp, height = 52.dp) {
+            val next = value - 1
+            onCentsChange(if (next <= 0) 0 else next)
+        }
+        Spacer(Modifier.width(6.dp))
 
         // 单位按「分」切片：整数部分 integerDigits 位，小数固定两位。
         // place 是「第几位小数」的偏移：整数位 place≥0，Decimal 后 place<0。
@@ -370,7 +386,7 @@ private fun AuxiliaryStepperRow(
             units.add(unitValue)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             units.forEachIndexed { index, unitValue ->
                 if (index == integerDigits) {
                     Text(
@@ -385,30 +401,37 @@ private fun AuxiliaryStepperRow(
                     onStep = { delta ->
                         val next = stepUnit(value, unitValue, digit, delta)
                         // 未填时第一下就从默认值开始算，用户不必先点「填入」。
-                        onCentsChange(if (next <= 0) defaultCents else next)
+                        onCentsChange(if (next <= 0) 0 else next)
                     },
-                    boxWidth = 38.dp,
+                    boxWidth = 34.dp,
                     boxHeight = 52.dp,
                     textStyle = AppTheme.typography.headlineLarge,
                     dimmed = unset,
+                    showButtons = false,
                 )
             }
         }
 
+        Spacer(Modifier.width(6.dp))
+        StepButton(symbol = "+", width = 40.dp, height = 52.dp) {
+            val next = value + 1
+            onCentsChange(next.coerceAtMost(99999))
+        }
+
         Spacer(Modifier.width(8.dp))
         Text(
-            text = if (unset) "$unit（未填）" else unit,
-            style = AppTheme.typography.bodyLarge,
+            text = if (unset) "$unit 未填" else unit,
+            style = AppTheme.typography.bodyMedium,
             color = colors.textColorSecondary,
         )
 
         if (!unset) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onCentsChange(null) }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 Text(
                     text = "清空",
