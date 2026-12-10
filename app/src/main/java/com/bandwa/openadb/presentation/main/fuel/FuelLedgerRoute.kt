@@ -307,9 +307,9 @@ private fun FuelAmountDialog(
     val colors = AppTheme.colors
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-    // 按屏幕高度算上限：车机 720px 屏约 432dp、手机横屏约 518dp。
+    // 按屏幕高度算上限：车机 720px 屏约 432dp、手机横屏约 518dp（本机 dpi 覆盖后约 648dp）。
     // 写死一个数总有一种设备会被裁掉（按钮掉出屏幕）。
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.9f).dp
+    val maxHeight = (LocalConfiguration.current.screenHeightDp - 32).dp
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -322,42 +322,39 @@ private fun FuelAmountDialog(
                 .fillMaxWidth(0.94f)
                 .heightIn(max = maxHeight)
                 .clip(RoundedCornerShape(28.dp))
-                .background(colors.backgroundColor),
+                .background(colors.backgroundColor)
+                .padding(start = 32.dp, end = 32.dp, top = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 只有表单区滚动，按钮行固定在底部 —— 否则滚到最底下才能点「确认」。
+            Text(
+                text = title,
+                style = AppTheme.typography.headlineLarge,
+                color = colors.textColorPrimary,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = AppTheme.typography.bodyLarge,
+                color = colors.textColorSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+
+            // 表单整体自然高度；只有屏幕真的放不下时才滚动（外层 heightIn 兜底）。
             Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(start = 32.dp, end = 32.dp, top = 20.dp)
-                    .verticalScroll(scrollState),
+                modifier = Modifier.verticalScroll(scrollState),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = title,
-                    style = AppTheme.typography.headlineLarge,
-                    color = colors.textColorPrimary,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = subtitle,
-                    style = AppTheme.typography.bodyLarge,
-                    color = colors.textColorSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(14.dp))
-
                 FuelEntryForm(
                     initial = initial,
                     onValueChange = { value = it },
                 )
-                Spacer(Modifier.height(14.dp))
             }
 
             Row(
                 modifier = Modifier
                     .width(360.dp)
-                    .padding(bottom = 20.dp),
+                    .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 TextButton(

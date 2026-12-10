@@ -88,10 +88,11 @@ fun FuelEntryForm(
                 }
                 emit(amountCents, priceCents, litersCenti)
             },
-            boxWidth = 68.dp,
-            boxHeight = 72.dp,
+            boxWidth = 62.dp,
+            boxHeight = 52.dp,
             spacing = 6.dp,
             textStyle = AppTheme.typography.displayLarge,
+            buttonHeight = 26.dp,
         )
 
         Spacer(Modifier.height(2.dp))
@@ -105,7 +106,7 @@ fun FuelEntryForm(
             return@Column
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         // ── 油价（可空）──
         AuxiliaryStepperRow(
@@ -172,6 +173,7 @@ fun CentsStepperRow(
     boxHeight: Dp = 92.dp,
     spacing: Dp = 6.dp,
     textStyle: TextStyle = AppTheme.typography.displayLarge,
+    buttonHeight: Dp = 42.dp,
 ) {
     // 从「百元」到「分」的单位，单位是分。
     val units = listOf(10000, 1000, 100, 10, 1)
@@ -191,6 +193,7 @@ fun CentsStepperRow(
                 boxWidth = boxWidth,
                 boxHeight = boxHeight,
                 textStyle = textStyle,
+                buttonHeight = buttonHeight,
             )
         }
     }
@@ -245,6 +248,7 @@ private fun DigitColumn(
     textStyle: TextStyle,
     dimmed: Boolean = false,
     showButtons: Boolean = true,
+    buttonHeight: Dp = 42.dp,
 ) {
     var increasing by remember { mutableStateOf(true) }
     var accumulated by remember { mutableFloatStateOf(0f) }
@@ -257,7 +261,7 @@ private fun DigitColumn(
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (showButtons) {
-            StepButton(symbol = "+", width = boxWidth) {
+            StepButton(symbol = "+", width = boxWidth, height = buttonHeight) {
                 increasing = true
                 onStep(1)
             }
@@ -307,7 +311,7 @@ private fun DigitColumn(
         }
         if (showButtons) {
             Spacer(Modifier.height(4.dp))
-            StepButton(symbol = "−", width = boxWidth) {
+            StepButton(symbol = "−", width = boxWidth, height = buttonHeight) {
                 increasing = false
                 onStep(-1)
             }

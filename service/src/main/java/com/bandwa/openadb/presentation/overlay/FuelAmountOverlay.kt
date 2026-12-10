@@ -262,7 +262,7 @@ private fun FuelAmountContent(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     // 按屏幕高度算上限：车机 720px 屏约 432dp、手机横屏约 518dp。写死会有一头被裁。
-    val maxCardHeight = (LocalConfiguration.current.screenHeightDp * 0.9f).dp
+    val maxCardHeight = (LocalConfiguration.current.screenHeightDp - 32).dp
 
     Box(
         modifier = Modifier
@@ -288,42 +288,39 @@ private fun FuelAmountContent(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
-                ),
+                )
+                .padding(start = 32.dp, end = 32.dp, top = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 只有表单区滚动，按钮行固定在底部 —— 否则要滚到最底才能点「确认」。
+            Text(
+                text = "记录加油",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.textColorPrimary,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "检测到油量 ${percentBefore}% → ${afterPercent}%",
+                fontSize = 16.sp,
+                color = colors.textColorSecondary,
+            )
+            Spacer(Modifier.height(10.dp))
+
+            // 表单自然高度，放不下才滚动。
             Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(horizontal = 32.dp, vertical = 20.dp)
-                    .verticalScroll(scrollState),
+                modifier = Modifier.verticalScroll(scrollState),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = "记录加油",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textColorPrimary,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "检测到油量 ${percentBefore}% → ${afterPercent}%",
-                    fontSize = 16.sp,
-                    color = colors.textColorSecondary,
-                )
-                Spacer(Modifier.height(16.dp))
-
                 FuelEntryForm(
                     initial = value,
                     onValueChange = { value = it },
                 )
             }
-            Spacer(Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier
                     .width(360.dp)
-                    .padding(bottom = 20.dp),
+                    .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 TextButton(
@@ -346,3 +343,4 @@ private fun FuelAmountContent(
         }
     }
 }
+
