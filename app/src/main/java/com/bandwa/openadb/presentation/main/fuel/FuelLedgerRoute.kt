@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
@@ -99,12 +100,21 @@ fun FuelLedgerScreen(
     ) {
         PageTitle(text = "油耗账本")
 
+        // 标题和「手动补录」放一行；油箱容量单独一行。
+        // 之前四项挤一行，手机宽度下「油箱容量/修改/手动补录」直接被挤出屏幕。
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SectionTitle(text = "加油记录")
             Spacer(Modifier.weight(1f))
+            TextButton(text = "手动补录") { showManualEntry = true }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = "油箱容量",
                 style = AppTheme.typography.bodyMedium,
@@ -120,8 +130,6 @@ fun FuelLedgerScreen(
                 text = "修改",
                 onclickListener = { showTankDialog = true },
             )
-            Spacer(Modifier.width(20.dp))
-            TextButton(text = "手动补录") { showManualEntry = true }
         }
 
         SwitchGroup(
@@ -308,7 +316,9 @@ private fun FuelAmountDialog(
     ) {
         Column(
             modifier = Modifier
-                .width(620.dp)
+                // 车机屏够宽用 620dp；手机屏只有 ~576dp，必须让它缩到屏内。
+                .widthIn(max = 620.dp)
+                .fillMaxWidth(0.94f)
                 .clip(RoundedCornerShape(28.dp))
                 .background(colors.backgroundColor)
                 // 车机屏幕上弹窗必须留出上下边距；内容太高时允许滚动，

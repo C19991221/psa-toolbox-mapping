@@ -25,10 +25,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -271,7 +273,9 @@ private fun FuelAmountContent(
     ) {
         Column(
             modifier = Modifier
-                .width(620.dp)
+                // 车机 1920x720 用 620dp；手机上如果固定 620 会横向截断。
+                .widthIn(max = 620.dp)
+                .fillMaxWidth(0.94f)
                 // 车机屏幕高度只有 720px，表单加长后必须能滚，否则按钮会被顶出屏幕。
                 .clip(cardShape)
                 .background(colors.backgroundColor)
