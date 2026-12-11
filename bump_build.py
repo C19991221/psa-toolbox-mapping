@@ -61,6 +61,18 @@ def full_version_name(marketing, build):
     return "%s%s (build %s)" % (PREFIX, marketing, build)
 
 
+def version_code(marketing, build):
+    """marketing 压成 major*10000+minor*100+patch，再乘 1000 加 build。
+
+    必须与 app/build.gradle.kts 里的 `versionCodeValue` 逐字一致。
+    这样换大版本（build 归 1）时 versionCode 仍然严格递增，不会因为
+    「版本号降级」被系统拒绝安装。
+    """
+    parts = [int(p) if p.isdigit() else 0 for p in marketing.split(".")][:3]
+    parts += [0] * (3 - len(parts))
+    return (parts[0] * 10000 + parts[1] * 100 + parts[2]) * 1000 + int(build)
+
+
 def main():
     ap = argparse.ArgumentParser(description="版本号管理（version.properties）")
     ap.add_argument("--show", action="store_true", help="只打印当前版本")
@@ -76,6 +88,7 @@ def main():
         print("marketing : %s" % marketing)
         print("build     : %d" % build)
         print("versionName: %s" % full_version_name(marketing, build))
+        print("versionCode: %d" % version_code(marketing, build))
         return 0
 
     if args.marketing:
@@ -90,7 +103,7 @@ def main():
     print("marketing  : %s" % marketing)
     print("build      : %d" % build)
     print("versionName: %s" % full_version_name(marketing, build))
-    print("versionCode: %d" % build)
+    print("versionCode: %d" % version_code(marketing, build))
     return 0
 
 

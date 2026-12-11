@@ -19,7 +19,12 @@ fun buildConfigString(value: String): String =
 // ── 版本号：唯一真源是仓库根目录的 `version.properties` ────────────────────────
 //
 // marketing = 对外说的大版本，只在有功能变化时才动（5.3.16 → 5.4.0）；
-// build     = 构建号，每次出包都 +1（哪怕只改了一个界面文案），同时当 versionCode。
+// build     = 构建号，每次出包都 +1（哪怕只改了一个界面文案）。
+//
+// ⚠ versionCode 不能直接等于 build：换大版本时 build 会归 1，
+//   5.3.16 build 81 → 5.4.0 build 1 会被系统判成「降级」而拒绝安装。
+//   这里把 marketing 压成 `major*10000 + minor*100 + patch`，再乘 1000 加 build（≤999）：
+//     5.3.16 build 81 → 50,316,081；5.4.0 build 1 → 50,400,001（严格递增）。
 //
 // 出包前跑 `python bump_build.py`（默认只 +build），别再手改本文件里的数字：
 // 手改容易忘记同步 ota/releases/psaboxlite/lasted_version，而 VersionUtils 是
@@ -35,6 +40,12 @@ val buildNumber = versionProps.getProperty("build", "1").trim().toInt()
 // 技术支持一眼看出「这一版是第几次出包」，不用去猜两个 5.3.16 是不是同一版。
 val fullVersionName = "工具箱开发版$marketingVersion (build $buildNumber)"
 
+// marketing → 数值：`5.3.16` → 50316。段位不够补 0，非数字段当 0（容错）。
+// 约定 build ≤ 999（一条大版本线里远远到不了 999 就该换 marketing 了）。
+val marketingCode = marketingVersion.split(".")
+    .let { p -> listOf(0, 1, 2).sumOf { i -> (p.getOrNull(i)?.toIntOrNull() ?: 0) * intArrayOf(10000, 100, 1)[i] } }
+val versionCodeValue = marketingCode * 1000 + buildNumber
+
 android {
     namespace = "com.bandwa.openadb"
     compileSdk = 34
@@ -43,7 +54,7 @@ android {
         applicationId = "com.bandwa.openadb"
         minSdk = 24
         targetSdk = 25
-        versionCode = buildNumber
+        versionCode = versionCodeValue
         // 我们自己的分发版本串（见上方 version.properties 说明）。
         versionName = fullVersionName
         ndk {
