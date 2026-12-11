@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -42,10 +43,12 @@ import kotlin.math.abs
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 数字轮盘的唯一样式。补录弹窗、加油后弹窗、油箱容量弹窗共用这一套尺寸。
+//
+// 宽度不写死：每位数字拿 `weight(1f)`，跟着弹窗宽度一起伸缩 —— 之前写死 48dp
+// 时两组数字加起来只占弹窗的 3/4，两边空一大块（用户 m24813「控件都不占满弹窗」）。
 // ─────────────────────────────────────────────────────────────────────────────
-private val DigitBoxWidth = 40.dp
-private val DigitBoxHeight = 48.dp
-private val DigitSpacing = 3.dp
+private val DigitBoxHeight = 52.dp
+private val DigitSpacing = 4.dp
 private val StepButtonHeight = 20.dp
 private val DigitCorner = 10.dp
 
@@ -65,11 +68,10 @@ data class FuelEntryValue(
  * 加油记账表单：**总金额**与**油价**左右并列，各自独立调，互不联动。
  *
  * 为什么全是加减按钮而不是输入框：车机上弹窗里没法可靠地起软键盘
- * （之前几次实车都是点不出键盘），旋钮/加减是唯一稳的交互。
- * 数字本身**同时支持上下拖动**，手指从下往上滑是加、从上往下滑是减，
- * 保留原来滚轮的手感，按钮只是给点按留的退路。
+ * （之前几次实车都是点不出键盘），加减是唯一稳的交互。数字本身**同时支持上下拖动**，
+ * 手指从下往上滑是加、从上往下滑是减，保留原来滚轮的手感。
  *
- * 为什么不再联动：早先三者互相倒推（改金额就反算油价、改油价就反算升数），
+ * 为什么不再联动：早先三项互相倒推（改金额就反算油价、改油价就反算升数），
  * 用户反馈「动一个其他的跟着变」，数字会自己跳。现在只有两个输入项，
  * 升数在 [onValueChange] 里一次性算出来交给调用方，界面上不再回写任何一项。
  */
@@ -93,15 +95,18 @@ fun FuelEntryForm(
     }
 
     Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
     ) {
         // ── 总金额：百十个元 . 角分 ──
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             FieldLabel("总金额")
             Spacer(Modifier.height(6.dp))
             CentsStepperRow(
+                modifier = Modifier.fillMaxWidth(),
                 cents = amountCents,
                 onChange = { newCents ->
                     amountCents = newCents
@@ -113,17 +118,21 @@ fun FuelEntryForm(
         // ── 中间短分隔线：两组数字靠在一起时容易看串，一条细竖线就分得开 ──
         Box(
             modifier = Modifier
-                .padding(top = 26.dp)
+                .padding(horizontal = 12.dp, vertical = 26.dp)
                 .width(1.dp)
-                .height(160.dp)
+                .height(150.dp)
                 .background(AppTheme.colors.glassBorderColor),
         )
 
         // ── 油价：整数两位 + 小数两位 ──
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             FieldLabel("油价（元/L）")
             Spacer(Modifier.height(6.dp))
             PriceStepperRow(
+                modifier = Modifier.fillMaxWidth(),
                 cents = priceCents,
                 onChange = { newPrice ->
                     priceCents = newPrice
@@ -131,7 +140,7 @@ fun FuelEntryForm(
                 },
             )
             Spacer(Modifier.height(4.dp))
-            // 油价可以不填（只记得加了两百块）；填了清空可回到「未填」。
+            // 油价可以不填（只记得加了两块百）；填了清空可回到「未填」。
             Text(
                 text = if (priceCents == null) "未填" else "清空",
                 style = AppTheme.typography.bodyMedium,
@@ -142,7 +151,7 @@ fun FuelEntryForm(
                         priceCents = null
                         emit()
                     }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
     }
@@ -154,6 +163,7 @@ private fun FieldLabel(text: String) {
         text = text,
         style = AppTheme.typography.titleMedium,
         color = AppTheme.colors.textColorSecondary,
+        maxLines = 1,
     )
 }
 
@@ -166,22 +176,24 @@ private fun FieldLabel(text: String) {
 fun CentsStepperRow(
     cents: Int,
     onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     // 从「百元」到「分」的单位，单位是分。
     val units = listOf(10000, 1000, 100, 10, 1)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DigitSpacing)) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DigitSpacing),
+    ) {
         units.forEachIndexed { index, unit ->
             if (index == 3) {
-                Text(
-                    text = ".",
-                    style = AppTheme.typography.titleMedium,
-                    color = AppTheme.colors.textColorPrimary,
-                )
+                DecimalPoint()
             }
             val digit = (cents / unit) % 10
             DigitColumn(
                 digit = digit,
                 onStep = { delta -> onChange(stepUnit(cents, unit, digit, delta)) },
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -195,20 +207,21 @@ fun CentsStepperRow(
 private fun PriceStepperRow(
     cents: Int?,
     onChange: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
     defaultCents: Int = 799,
 ) {
     val unset = cents == null || cents <= 0
     val value = cents?.takeIf { it > 0 } ?: defaultCents
     // 整数两位 + 小数两位，单位是分：1000、100、10、1。
     val units = listOf(1000, 100, 10, 1)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DigitSpacing)) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DigitSpacing),
+    ) {
         units.forEachIndexed { index, unitValue ->
             if (index == 2) {
-                Text(
-                    text = ".",
-                    style = AppTheme.typography.titleMedium,
-                    color = if (unset) AppTheme.colors.textColorSecondary else AppTheme.colors.textColorPrimary,
-                )
+                DecimalPoint(dimmed = unset)
             }
             val digit = (value / unitValue) % 10
             DigitColumn(
@@ -219,9 +232,19 @@ private fun PriceStepperRow(
                     onChange(if (next <= 0) null else next)
                 },
                 dimmed = unset,
+                modifier = Modifier.weight(1f),
             )
         }
     }
+}
+
+@Composable
+private fun DecimalPoint(dimmed: Boolean = false) {
+    Text(
+        text = ".",
+        style = AppTheme.typography.titleMedium,
+        color = if (dimmed) AppTheme.colors.textColorSecondary else AppTheme.colors.textColorPrimary,
+    )
 }
 
 /**
@@ -231,10 +254,14 @@ private fun PriceStepperRow(
 fun DigitStepperRow(
     initialValue: Int,
     onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var value by remember(initialValue) { mutableStateOf(initialValue.coerceAtLeast(0)) }
     val units = listOf(100, 10, 1)
-    Row(horizontalArrangement = Arrangement.spacedBy(DigitSpacing)) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(DigitSpacing),
+    ) {
         units.forEach { unit ->
             val digit = (value / unit) % 10
             DigitColumn(
@@ -243,6 +270,7 @@ fun DigitStepperRow(
                     value = stepUnit(value, unit, digit, delta)
                     onValueChange(value)
                 },
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -258,16 +286,16 @@ private fun stepUnit(value: Int, unit: Int, digit: Int, delta: Int): Int {
 /**
  * 一个数字位：上面加号、下面减号，中间数字可以上下拖动。
  *
- * 三个弹窗（补录、加油后提醒、油箱容量）都用这一个，尺寸不接受外部覆盖 —— 要改一起改。
+ * 宽度跟着 [Modifier.weight] 走（由外层 Row 决定），三个弹窗都用这一个。
  */
 @Composable
 private fun DigitColumn(
     digit: Int,
     onStep: (Int) -> Unit,
+    modifier: Modifier = Modifier,
     dimmed: Boolean = false,
-    boxWidth: Dp = DigitBoxWidth,
     boxHeight: Dp = DigitBoxHeight,
-    textStyle: TextStyle = AppTheme.typography.titleLarge,
+    textStyle: TextStyle = AppTheme.typography.displayMedium,
 ) {
     var increasing by remember { mutableStateOf(true) }
     var accumulated by remember { mutableFloatStateOf(0f) }
@@ -278,15 +306,15 @@ private fun DigitColumn(
     // 否则拖动两下之后改的还是首次组合时那个旧金额（数字不跟手）。
     val currentOnStep by rememberUpdatedState(onStep)
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        StepButton(symbol = "+", width = boxWidth) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        StepButton(symbol = "+", modifier = Modifier.fillMaxWidth()) {
             increasing = true
             onStep(1)
         }
         Spacer(Modifier.height(2.dp))
         Box(
             modifier = Modifier
-                .width(boxWidth)
+                .fillMaxWidth()
                 .height(boxHeight)
                 .clip(RoundedCornerShape(DigitCorner))
                 .background(colors.tabBackgroundColor)
@@ -331,7 +359,7 @@ private fun DigitColumn(
             }
         }
         Spacer(Modifier.height(2.dp))
-        StepButton(symbol = "−", width = boxWidth) {
+        StepButton(symbol = "−", modifier = Modifier.fillMaxWidth()) {
             increasing = false
             onStep(-1)
         }
@@ -341,13 +369,12 @@ private fun DigitColumn(
 @Composable
 private fun StepButton(
     symbol: String,
-    width: Dp,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = AppTheme.colors
     Box(
-        modifier = Modifier
-            .width(width)
+        modifier = modifier
             .height(StepButtonHeight)
             .clip(RoundedCornerShape(DigitCorner))
             .clickable(onClick = onClick),
