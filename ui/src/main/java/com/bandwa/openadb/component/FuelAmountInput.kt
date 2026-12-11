@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,36 +41,19 @@ import com.bandwa.openadb.util.FuelLedger
 import kotlin.math.abs
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 数字轮盘的唯一样式。
-//
-// 这里刻意把尺寸、字号、圆角、按钮高度全部做成常量：补录弹窗、加油后弹窗、
-// 油箱容量弹窗必须长得一模一样。之前三处各写各的（62×52 / 34×52 / 92×92，
-// 按钮一会儿上下叠、一会儿左右排，字号一会儿 displayLarge 一会儿 headlineLarge），
-// 同一个人打开三个框会以为是三个软件。
-//
-// 结构统一为「每位数字一列：上面 +、中间数字、下面 −」——加油金额离不开逐位进位
-// （把百位从 2 拨到 3），所以不能退化成「整行一个 ±1 分」。
+// 数字轮盘的唯一样式。补录弹窗、加油后弹窗、油箱容量弹窗共用这一套尺寸。
 // ─────────────────────────────────────────────────────────────────────────────
-private val DigitBoxWidth = 48.dp
+private val DigitBoxWidth = 40.dp
 private val DigitBoxHeight = 48.dp
-private val DigitSpacing = 4.dp
+private val DigitSpacing = 3.dp
 private val StepButtonHeight = 20.dp
-private val DigitCorner = 12.dp
-
-/**
- * 辅助行（油价 / 加油量）的固定总宽。
- *
- * 不能靠内容自适应：两行内容宽窄不同（油价那行多一个「清空」），又都居中，
- * 结果两行的标签一个在 x=833、一个在 x=879 —— 视觉上就是没对齐的两列。
- * 给同一个固定宽度 + 左对齐，两行才咬在一条竖线上。
- */
-private val AuxRowWidth = 400.dp
+private val DigitCorner = 10.dp
 
 /**
  * 加油记账的表单值。金额单位是**分**，油价是**分/升**，升数是**0.01 升**。
  *
- * 三者互相联动（见 [FuelEntryForm]）：改任意一项，剩下两项里已知的那项参与换算。
- * 油价与升数都可以留空（null）—— 用户可能只记得「加了两百块」。
+ * 表单只让用户填「总金额」和「油价」两项，升数由前两者算出来
+ * （`升数 = 金额 ÷ 油价`）—— 它只是记账要存的一个派生值，不再是可输入的字段。
  */
 data class FuelEntryValue(
     val amountCents: Int = 0,
@@ -80,106 +62,90 @@ data class FuelEntryValue(
 )
 
 /**
- * 加油记账表单：金额（精确到分）＋ 可选的油价、加油量。
+ * 加油记账表单：**总金额**与**油价**左右并列，各自独立调，互不联动。
  *
  * 为什么全是加减按钮而不是输入框：车机上弹窗里没法可靠地起软键盘
  * （之前几次实车都是点不出键盘），旋钮/加减是唯一稳的交互。
  * 数字本身**同时支持上下拖动**，手指从下往上滑是加、从上往下滑是减，
  * 保留原来滚轮的手感，按钮只是给点按留的退路。
+ *
+ * 为什么不再联动：早先三者互相倒推（改金额就反算油价、改油价就反算升数），
+ * 用户反馈「动一个其他的跟着变」，数字会自己跳。现在只有两个输入项，
+ * 升数在 [onValueChange] 里一次性算出来交给调用方，界面上不再回写任何一项。
  */
 @Composable
 fun FuelEntryForm(
     initial: FuelEntryValue,
     onValueChange: (FuelEntryValue) -> Unit,
     modifier: Modifier = Modifier,
-    showAuxiliary: Boolean = true,
 ) {
     var amountCents by remember(initial) { mutableStateOf(initial.amountCents.coerceAtLeast(0)) }
     var priceCents by remember(initial) { mutableStateOf(initial.pricePerLiterCents?.takeIf { it > 0 }) }
-    var litersCenti by remember(initial) { mutableStateOf(initial.litersCenti?.takeIf { it > 0 }) }
 
-    fun emit(newAmount: Int, newPrice: Int?, newLiters: Int?) {
-        onValueChange(FuelEntryValue(newAmount, newPrice, newLiters))
+    fun emit() {
+        onValueChange(
+            FuelEntryValue(
+                amountCents = amountCents,
+                pricePerLiterCents = priceCents,
+                litersCenti = FuelLedger.litersCentiFromCents(amountCents, priceCents),
+            )
+        )
     }
 
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        // ── 金额：百十个元 . 角分 ──
-        CentsStepperRow(
-            cents = amountCents,
-            onChange = { newCents ->
-                amountCents = newCents
-                // 金额变了：油价已知就用油价算升数，否则用升数算油价；都空则都不动。
-                when {
-                    priceCents != null -> litersCenti = FuelLedger.litersCentiFromCents(newCents, priceCents)
-                    litersCenti != null -> priceCents = FuelLedger.priceCentsFromCents(newCents, litersCenti)
-                }
-                emit(amountCents, priceCents, litersCenti)
-            },
-        )
-
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "¥ " + FuelLedger.formatYuan(amountCents),
-            style = AppTheme.typography.headlineLarge,
-            color = AppTheme.colors.textColorAccent,
-        )
-
-        if (!showAuxiliary) {
-            return@Column
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        // ── 总金额：百十个元 . 角分 ──
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            FieldLabel("总金额")
+            Spacer(Modifier.height(6.dp))
+            CentsStepperRow(
+                cents = amountCents,
+                onChange = { newCents ->
+                    amountCents = newCents
+                    emit()
+                },
+            )
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // ── 油价（可空）──
-        AuxiliaryStepperRow(
-            label = "油价",
-            unit = "元/L",
-            cents = priceCents,
-            integerDigits = 2,
-            defaultCents = 799,
-            onCentsChange = { newPrice ->
-                priceCents = newPrice
-                if (newPrice != null) {
-                    if (litersCenti != null) {
-                        amountCents = (newPrice.toLong() * litersCenti!! / 100L).toInt()
-                    } else if (amountCents > 0) {
-                        litersCenti = FuelLedger.litersCentiFromCents(amountCents, newPrice)
+        // ── 油价：整数两位 + 小数两位 ──
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            FieldLabel("油价（元/L）")
+            Spacer(Modifier.height(6.dp))
+            PriceStepperRow(
+                cents = priceCents,
+                onChange = { newPrice ->
+                    priceCents = newPrice
+                    emit()
+                },
+            )
+            Spacer(Modifier.height(4.dp))
+            // 油价可以不填（只记得加了两百块）；填了清空可回到「未填」。
+            Text(
+                text = if (priceCents == null) "未填" else "清空",
+                style = AppTheme.typography.bodyMedium,
+                color = AppTheme.colors.textColorSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(DigitCorner))
+                    .clickable(enabled = priceCents != null) {
+                        priceCents = null
+                        emit()
                     }
-                }
-                emit(amountCents, priceCents, litersCenti)
-            },
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        // ── 加油量（可空）──
-        AuxiliaryStepperRow(
-            label = "加油量",
-            unit = "L",
-            cents = litersCenti,
-            integerDigits = 2,
-            defaultCents = 3000,
-            onCentsChange = { newLiters ->
-                litersCenti = newLiters
-                if (newLiters != null) {
-                    if (priceCents != null) {
-                        amountCents = (priceCents!!.toLong() * newLiters / 100L).toInt()
-                    } else if (amountCents > 0) {
-                        priceCents = FuelLedger.priceCentsFromCents(amountCents, newLiters)
-                    }
-                }
-                emit(amountCents, priceCents, litersCenti)
-            },
-        )
-
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "油价和加油量可以不填；填了任意两项，第三项会自动算出来。",
-            style = AppTheme.typography.bodyMedium,
-            color = AppTheme.colors.textColorSecondary,
-            textAlign = TextAlign.Center,
-        )
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
     }
+}
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(
+        text = text,
+        style = AppTheme.typography.titleMedium,
+        color = AppTheme.colors.textColorSecondary,
+    )
 }
 
 /**
@@ -199,7 +165,7 @@ fun CentsStepperRow(
             if (index == 3) {
                 Text(
                     text = ".",
-                    style = AppTheme.typography.headlineLarge,
+                    style = AppTheme.typography.titleMedium,
                     color = AppTheme.colors.textColorPrimary,
                 )
             }
@@ -207,6 +173,42 @@ fun CentsStepperRow(
             DigitColumn(
                 digit = digit,
                 onStep = { delta -> onChange(stepUnit(cents, unit, digit, delta)) },
+            )
+        }
+    }
+}
+
+/**
+ * 油价轮盘：`元元 . 角分`，四位数字。未填时按 [defaultCents] 画灰字，
+ * 第一下加减就从默认值起步（用户不必先点「填入」）。
+ */
+@Composable
+private fun PriceStepperRow(
+    cents: Int?,
+    onChange: (Int?) -> Unit,
+    defaultCents: Int = 799,
+) {
+    val unset = cents == null || cents <= 0
+    val value = cents?.takeIf { it > 0 } ?: defaultCents
+    // 整数两位 + 小数两位，单位是分：1000、100、10、1。
+    val units = listOf(1000, 100, 10, 1)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DigitSpacing)) {
+        units.forEachIndexed { index, unitValue ->
+            if (index == 2) {
+                Text(
+                    text = ".",
+                    style = AppTheme.typography.titleMedium,
+                    color = if (unset) AppTheme.colors.textColorSecondary else AppTheme.colors.textColorPrimary,
+                )
+            }
+            val digit = (value / unitValue) % 10
+            DigitColumn(
+                digit = digit,
+                onStep = { delta ->
+                    val next = stepUnit(value, unitValue, digit, delta)
+                    onChange(if (next <= 0) 0 else next)
+                },
+                dimmed = unset,
             )
         }
     }
@@ -255,7 +257,7 @@ private fun DigitColumn(
     dimmed: Boolean = false,
     boxWidth: Dp = DigitBoxWidth,
     boxHeight: Dp = DigitBoxHeight,
-    textStyle: TextStyle = AppTheme.typography.headlineLarge,
+    textStyle: TextStyle = AppTheme.typography.titleLarge,
 ) {
     var increasing by remember { mutableStateOf(true) }
     var accumulated by remember { mutableFloatStateOf(0f) }
@@ -339,98 +341,8 @@ private fun StepButton(
     ) {
         Text(
             text = symbol,
-            style = AppTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            style = AppTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = colors.textColorPrimary,
         )
-    }
-}
-
-/**
- * 一行可留空的数值，例如 `油价  [+][+][+][+]  元/L  清空`（每位数字自带上下加减）。
- *
- * 两个要点（都是实机踩出来的）：
- * 1. **未填时也把数字轮盘画出来**（灰字、按默认值），用户直接加减就能输入 ——
- *    原来未填时只显示「--」和一个「填入」，等于这一项没法输。
- * 2. 数字列与金额轮盘**同一套尺寸与字号**，不再单独做一套「左右横排」的样式。
- */
-@Composable
-private fun AuxiliaryStepperRow(
-    label: String,
-    unit: String,
-    cents: Int?,
-    integerDigits: Int,
-    defaultCents: Int,
-    onCentsChange: (Int?) -> Unit,
-) {
-    val colors = AppTheme.colors
-    val unset = cents == null || cents <= 0
-    // 未填时用默认值把轮盘撑起来，但保持「未填」的语义（不参与换算，直到用户真的改一位）。
-    val value: Int = cents?.takeIf { it > 0 } ?: defaultCents
-
-    Row(
-        modifier = Modifier.width(AuxRowWidth),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = AppTheme.typography.titleMedium,
-            color = colors.textColorSecondary,
-            modifier = Modifier.width(64.dp),
-        )
-
-        // 单位按「分」切片：整数部分 integerDigits 位，小数固定两位。
-        // place 是「第几位小数」的偏移：整数位 place≥0，Decimal 后 place<0。
-        val units = ArrayList<Int>()
-        for (place in (integerDigits - 1) downTo -2) {
-            var unitValue = 1
-            repeat(place + 2) { unitValue *= 10 }
-            units.add(unitValue)
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DigitSpacing)) {
-            units.forEachIndexed { index, unitValue ->
-                if (index == integerDigits) {
-                    Text(
-                        text = ".",
-                        style = AppTheme.typography.headlineLarge,
-                        color = if (unset) colors.textColorSecondary else colors.textColorPrimary,
-                    )
-                }
-                val digit = (value / unitValue) % 10
-                DigitColumn(
-                    digit = digit,
-                    onStep = { delta ->
-                        val next = stepUnit(value, unitValue, digit, delta)
-                        // 未填时第一下就从默认值开始算，用户不必先点「填入」。
-                        onCentsChange(if (next <= 0) 0 else next)
-                    },
-                    dimmed = unset,
-                )
-            }
-        }
-
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = if (unset) "$unit 未填" else unit,
-            style = AppTheme.typography.bodyMedium,
-            color = colors.textColorSecondary,
-            modifier = Modifier.widthIn(min = 56.dp),
-        )
-
-        if (!unset) {
-            Spacer(Modifier.width(4.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(DigitCorner))
-                    .clickable { onCentsChange(null) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = "清空",
-                    style = AppTheme.typography.bodyMedium,
-                    color = colors.textColorSecondary,
-                )
-            }
-        }
     }
 }
