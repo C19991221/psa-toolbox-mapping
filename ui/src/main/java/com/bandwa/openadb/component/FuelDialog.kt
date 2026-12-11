@@ -48,12 +48,12 @@ fun FuelDialogCard(
 
     Column(
         modifier = modifier
-            .widthIn(max = 620.dp)
+            .widthIn(max = 1000.dp)
             .fillMaxWidth(0.94f)
             .heightIn(max = maxHeight)
             .clip(RoundedCornerShape(28.dp))
             .background(colors.backgroundColor)
-            .padding(start = 32.dp, end = 32.dp, top = 16.dp),
+            .padding(start = 40.dp, end = 40.dp, top = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -72,20 +72,27 @@ fun FuelDialogCard(
         }
         Spacer(Modifier.height(10.dp))
 
-        // 内容自然高度；放不下时由 weight(fill=false) 从上方裁掉，**不要加 verticalScroll** ——
-        // 滚动容器会把数字位的上下拖动当成翻页吞掉（用户 m24745「怎么不能滚动调数了」）。
-        // 按钮行因此永远留在屏幕内，代价只是极端字号下内容被裁。
+        // 内容按自然高度排，不要再挂 weight —— 之前是 `weight(1f, fill = false)`，
+        // 外层 Column 的高度上限是「屏高 − 32dp」，weight 会把这份剩余高度**整块预留**给
+        // 内容槽（内容只占槽顶一小段），于是数字与按钮之间空出上百 px，
+        // 车机上量到的就是这个空洞（弹窗 488px 高，数字到按钮空了 118px）。
+        // 代价：极端字号下内容超出时被裁，靠下面的 heightIn 兜住，不加 verticalScroll
+        // （滚动容器会吞掉数字位的上下拖动）。
         Column(
-            modifier = Modifier.weight(1f, fill = false),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
         )
 
+        // ⚠ 这里**不能**先写 widthIn 再写 fillMaxWidth：widthIn 会先把父约束夹到上限，
+        //   后面的 fillMaxWidth(比例) 就按那个夹过的值算。之前 `widthIn(max=640.dp)
+        //   .fillMaxWidth(0.72f)` 实际只得到 0.72×640dp＝460dp，车机上量到 612px、
+        //   每个按钮仅 290px（用户 m25372「取消和确定按钮太窄了」）。
+        //   现在只按父宽取比例，不再夹上限。
         Row(
             modifier = Modifier
-                .width(360.dp)
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                .fillMaxWidth(0.9f)
+                .padding(vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             TextButton(
                 modifier = Modifier.weight(1f),

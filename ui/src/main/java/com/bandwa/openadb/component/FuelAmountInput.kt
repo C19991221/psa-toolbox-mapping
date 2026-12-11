@@ -47,10 +47,10 @@ import kotlin.math.abs
 // 宽度不写死：每位数字拿 `weight(1f)`，跟着弹窗宽度一起伸缩 —— 之前写死 48dp
 // 时两组数字加起来只占弹窗的 3/4，两边空一大块（用户 m24813「控件都不占满弹窗」）。
 // ─────────────────────────────────────────────────────────────────────────────
-private val DigitBoxHeight = 52.dp
-private val DigitSpacing = 4.dp
-private val StepButtonHeight = 20.dp
-private val DigitCorner = 10.dp
+private val DigitBoxHeight = 72.dp
+private val DigitSpacing = 6.dp
+private val StepButtonHeight = 40.dp
+private val DigitCorner = 12.dp
 
 /**
  * 加油记账的表单值。金额单位是**分**，油价是**分/升**，升数是**0.01 升**。
@@ -118,9 +118,9 @@ fun FuelEntryForm(
         // ── 中间短分隔线：两组数字靠在一起时容易看串，一条细竖线就分得开 ──
         Box(
             modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 26.dp)
+                .padding(horizontal = 16.dp, vertical = 48.dp)
                 .width(1.dp)
-                .height(150.dp)
+                .height(200.dp)
                 .background(AppTheme.colors.glassBorderColor),
         )
 
@@ -303,7 +303,7 @@ private fun DigitColumn(
     modifier: Modifier = Modifier,
     dimmed: Boolean = false,
     boxHeight: Dp = DigitBoxHeight,
-    textStyle: TextStyle = AppTheme.typography.displayMedium,
+    textStyle: TextStyle = AppTheme.typography.displayLarge,
 ) {
     var increasing by remember { mutableStateOf(true) }
     var accumulated by remember { mutableFloatStateOf(0f) }
