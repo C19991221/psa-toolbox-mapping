@@ -32,8 +32,13 @@ object Utils {
     const val APP_AUTO_GRANT_KEY = "app_auto_grant"
 
     const val FUEL_PROMPT_KEY = "fuel_prompt_enabled"
-    const val FUEL_TANK_KEY = "fuel_tank_liters"
-    const val FUEL_TANK_DEFAULT = 53
+
+    /** 油箱容量，单位 **0.01 L**（用户要求精确到小数点后两位，例如 53.00 L = 5300）。 */
+    const val FUEL_TANK_KEY = "fuel_tank_centi_liters"
+
+    /** v5.3.16 之前存的是整数升，键名 [FUEL_TANK_LEGACY_KEY]，读不到新键时按 ×100 迁移。 */
+    const val FUEL_TANK_LEGACY_KEY = "fuel_tank_liters"
+    const val FUEL_TANK_DEFAULT = 5300
 
     /** 上次用过的油价（分/升），加油弹窗与补录弹窗拿它当默认值。 */
     const val FUEL_LAST_PRICE_KEY = "fuel_last_price_cents"

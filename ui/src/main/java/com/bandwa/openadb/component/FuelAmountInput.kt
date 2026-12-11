@@ -248,21 +248,29 @@ private fun DecimalPoint(dimmed: Boolean = false) {
 }
 
 /**
- * 三位整数轮盘（油箱容量）。与金额轮盘同一套尺寸，只是没有小数点。
+ * 油箱容量轮盘：`十位 个位 . 十分位 百分位`，四位数字，单位 0.01 L。
+ *
+ * 用户 m24885：「油箱容量两位数就行，小数点后两位」⇒ 整数只留两位（最大 99.99 L，
+ * 覆盖这台车的 53 L 与绝大多数乘用车油箱），小数两位。
  */
 @Composable
-fun DigitStepperRow(
-    initialValue: Int,
+fun TankStepperRow(
+    initialCentiLiters: Int,
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var value by remember(initialValue) { mutableStateOf(initialValue.coerceAtLeast(0)) }
-    val units = listOf(100, 10, 1)
+    var value by remember(initialCentiLiters) { mutableStateOf(initialCentiLiters.coerceAtLeast(0)) }
+    // 十位、个位、十分位、百分位（单位都是 0.01 L）。
+    val units = listOf(1000, 100, 10, 1)
     Row(
         modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DigitSpacing),
     ) {
-        units.forEach { unit ->
+        units.forEachIndexed { index, unit ->
+            if (index == 2) {
+                DecimalPoint()
+            }
             val digit = (value / unit) % 10
             DigitColumn(
                 digit = digit,

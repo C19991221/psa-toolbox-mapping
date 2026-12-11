@@ -19,7 +19,11 @@ data class FuelLedgerUIState(
 
     val promptEnabled: Boolean = false,
 
-    val tankLiters: Int = Utils.FUEL_TANK_DEFAULT,
+    /** 油箱容量，单位 0.01 L（53.00 L = 5300）。 */
+    val tankCentiLiters: Int = Utils.FUEL_TANK_DEFAULT,
+
+    /** 按加油记录反推出的建议容量（0.01 L）；与当前设定差得多才提示。 */
+    val tankSuggestionCentiLiters: Int? = null,
 
     /** 上次用过的油价（分/升），弹窗里当默认值用。 */
     val lastPricePerLiterCents: Int? = null,

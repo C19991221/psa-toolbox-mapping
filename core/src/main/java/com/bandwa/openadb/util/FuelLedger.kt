@@ -46,6 +46,9 @@ object FuelLedger {
     fun formatLiters(centiLiters: Int): String =
         "${centiLiters / 100}.${(centiLiters % 100).toString().padStart(2, '0')}"
 
+    /** 油箱容量（0.01 L）显示成两位小数，例如 5300 -> "53.00"。 */
+    fun formatTank(centiLiters: Int): String = formatLiters(centiLiters)
+
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
 
     @Synchronized
@@ -141,8 +144,14 @@ object FuelLedger {
         val costPerKm: Float?,
     )
 
-    fun consumptionByEntry(entries: List<Entry>, tankLiters: Int): Map<String, Segment> {
-        if (entries.size < 2 || tankLiters <= 0) return emptyMap()
+    /**
+     * 相邻两条记录之间的油耗。
+     *
+     * [tankCentiLiters] 油箱容量，单位 0.01 L（小数容量是用户 m24885 要求：
+     * 「油箱容量两位数就行，小数点后两位」—— 53.5 L 这种容量按整数存会差半升）。
+     */
+    fun consumptionByEntry(entries: List<Entry>, tankCentiLiters: Int): Map<String, Segment> {
+        if (entries.size < 2 || tankCentiLiters <= 0) return emptyMap()
 
         val usable = entries
             .sortedBy { it.timestamp }
@@ -162,7 +171,7 @@ object FuelLedger {
             val km = curMileage - prevMileage
             val drop = prev.percentAfter - cur.percentBefore
             if (km <= 1f || drop <= 0) continue
-            val liters = tankLiters * drop / 100f
+            val liters = tankCentiLiters * drop / 10000f
             val per100Km = liters * 100f / km
             if (!per100Km.isFinite() || per100Km <= 0f || per100Km > 100f) continue
             val costPerKm = if (prev.amountCents > 0) prev.amountYuan / km else null
@@ -172,23 +181,57 @@ object FuelLedger {
     }
 
     /** 本次加油升数估算：油量百分比变化 × 油箱容量。返回 null 表示数据不足以估算。 */
-    fun refueledLiters(entry: Entry, tankLiters: Int): Float? {
-        if (entry.manual || tankLiters <= 0) return null
+    fun refueledLiters(entry: Entry, tankCentiLiters: Int): Float? {
+        if (entry.manual || tankCentiLiters <= 0) return null
         if (entry.percentBefore !in 0..100 || entry.percentAfter !in 0..100) return null
         val delta = entry.percentAfter - entry.percentBefore
         if (delta <= 0) return null
-        return tankLiters * delta / 100f
+        return tankCentiLiters * delta / 10000f
     }
 
     /**
      * 本次加油实际升数。用户填过「升数」就直接用，没填才退回按油量百分比估算。
      * 明确区分两者，是因为估算值受油箱容量影响，误差可以有 3~5 升。
      */
-    fun litersOf(entry: Entry, tankLiters: Int): Pair<Float, Boolean>? {
+    fun litersOf(entry: Entry, tankCentiLiters: Int): Pair<Float, Boolean>? {
         val actual = entry.litersCenti?.takeIf { it > 0 }?.let { it / 100f }
         if (actual != null) return actual to true
-        val estimate = refueledLiters(entry, tankLiters) ?: return null
+        val estimate = refueledLiters(entry, tankCentiLiters) ?: return null
         return estimate to false
+    }
+
+    /**
+     * 按加油记录反推油箱容量（0.01 L）。不足两条可用记录时返回 null。
+     *
+     * 原理：用户填的「加油金额」和「油价」能算出真实加了多少升，
+     * 而仪表上的油量百分比涨幅是已知的 ⇒ 容量 ≈ 升数 ÷ 涨幅 × 100。
+     * 每条记录各算一遍取中位数（抗单条数据异常），再与当前设定值比对：
+     * 差得多就说明当前设定不对，界面上提示用户改。
+     *
+     * ⚠ 只对「用户填了油价」的记录有效 —— 没油价时升数是按当前容量反算的，
+     * 再拿它反推容量会自己等于自己。
+     */
+    fun estimateTankCentiLiters(entries: List<Entry>): Int? {
+        val samples = entries.mapNotNull { entry ->
+            if (entry.manual) return@mapNotNull null
+            val price = entry.pricePerLiterCents?.takeIf { it > 0 } ?: return@mapNotNull null
+            if (entry.percentBefore !in 0..100 || entry.percentAfter !in 0..100) return@mapNotNull null
+            val delta = entry.percentAfter - entry.percentBefore
+            if (delta <= 0) return@mapNotNull null
+            // 金额 ÷ 油价 = 升数（0.01 L）；升数 ÷ 涨幅 = 整箱容量。
+            val litersCenti = if (entry.litersCenti?.let { it > 0 } == true) {
+                entry.litersCenti!!
+            } else {
+                litersCentiFromCents(entry.amountCents, price) ?: return@mapNotNull null
+            }
+            val capacity = litersCenti.toLong() * 100 / delta
+            // 20~200 L 之外的一律当脏数据（换算出来的油箱不可能是这个量级）。
+            if (capacity < 2000 || capacity > 20000) return@mapNotNull null
+            capacity.toInt()
+        }
+        if (samples.isEmpty()) return null
+        val sorted = samples.sorted()
+        return sorted[sorted.size / 2]
     }
 
     /** 按「升数 × 油价」校验金额：两者都填了才返回算出来的分。 */

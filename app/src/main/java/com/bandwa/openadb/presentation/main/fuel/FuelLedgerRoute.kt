@@ -37,7 +37,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.bandwa.openadb.component.DigitStepperRow
+import com.bandwa.openadb.component.TankStepperRow
 import com.bandwa.openadb.component.FuelDialogCard
 import com.bandwa.openadb.component.FuelEntryForm
 import com.bandwa.openadb.component.FuelEntryValue
@@ -66,7 +66,7 @@ fun FuelLedgerRoute(
     FuelLedgerScreen(
         uiState = uiState,
         onPromptEnabledChange = viewModel::setPromptEnabled,
-        onTankLitersChange = viewModel::setTankLiters,
+        onTankCentiLitersChange = viewModel::setTankCentiLiters,
         onDeleteEntry = viewModel::deleteEntry,
         onUpdateEntryAmount = viewModel::updateEntryAmount,
         onAddManualEntry = viewModel::addManualEntry,
@@ -77,7 +77,7 @@ fun FuelLedgerRoute(
 fun FuelLedgerScreen(
     uiState: FuelLedgerUIState,
     onPromptEnabledChange: (Boolean) -> Unit,
-    onTankLitersChange: (Int) -> Unit,
+    onTankCentiLitersChange: (Int) -> Unit,
     onDeleteEntry: (FuelLedger.Entry) -> Unit,
     onUpdateEntryAmount: (FuelLedger.Entry, Int, Int?, Int?) -> Unit,
     onAddManualEntry: (Int, Int?, Int?) -> Unit,
@@ -105,7 +105,7 @@ fun FuelLedgerScreen(
         SectionTitle(text = "加油记录", modifier = Modifier.padding(top = 24.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -114,7 +114,7 @@ fun FuelLedgerScreen(
                 color = AppTheme.colors.textColorSecondary,
             )
             Text(
-                text = "  ${uiState.tankLiters} L",
+                text = "  ${FuelLedger.formatTank(uiState.tankCentiLiters)} L",
                 style = AppTheme.typography.titleMedium,
                 color = AppTheme.colors.textColorPrimary,
             )
@@ -125,6 +125,23 @@ fun FuelLedgerScreen(
             )
             Spacer(Modifier.weight(1f))
             TextButton(text = "手动补录") { showManualEntry = true }
+        }
+
+        // 反推建议：加过油、填过油价之后才知道真实容量，与当前设定差 ≥1 L 才提示。
+        uiState.tankSuggestionCentiLiters?.let { suggested ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    modifier = Modifier.weight(1f),
+                    text = "按加油记录推算油箱约 ${FuelLedger.formatTank(suggested)} L，" +
+                        "当前按 ${FuelLedger.formatTank(uiState.tankCentiLiters)} L 计算，建议改成推算值。",
+                    style = AppTheme.typography.bodyMedium,
+                    color = AppTheme.colors.textColorAccent,
+                )
+                TextButton(text = "采用") { onTankCentiLitersChange(suggested) }
+            }
         }
 
         SwitchGroup(
@@ -207,7 +224,7 @@ fun FuelLedgerScreen(
                 }
                 FuelEntryRow(
                     entry = entry,
-                    tankLiters = uiState.tankLiters,
+                    tankCentiLiters = uiState.tankCentiLiters,
                     date = dateFormat.format(Date(entry.timestamp)),
                     segment = uiState.segments[entry.id],
                     onClick = { editingEntry = entry },
@@ -262,10 +279,10 @@ fun FuelLedgerScreen(
 
     if (showTankDialog) {
         TankCapacityDialog(
-            initialLiters = uiState.tankLiters,
+            initialCentiLiters = uiState.tankCentiLiters,
             onDismiss = { showTankDialog = false },
-            onConfirm = { liters ->
-                onTankLitersChange(liters)
+            onConfirm = { centiLiters ->
+                onTankCentiLitersChange(centiLiters)
                 showTankDialog = false
             },
         )
@@ -331,7 +348,7 @@ private fun FuelAmountDialog(
 @Composable
 private fun FuelEntryRow(
     entry: FuelLedger.Entry,
-    tankLiters: Int,
+    tankCentiLiters: Int,
     date: String,
     segment: FuelLedger.Segment?,
     onClick: () -> Unit,
@@ -378,7 +395,7 @@ private fun FuelEntryRow(
                 else -> "油量 ${entry.percentBefore}% → ${entry.percentAfter}%"
             }
             // 优先用用户填的真实升数（标注「实加油量」），没有才退回按百分比估算。
-            val liters = FuelLedger.litersOf(entry, tankLiters)
+            val liters = FuelLedger.litersOf(entry, tankCentiLiters)
             Text(
                 text = liters?.let { (litersValue, actual) ->
                     val suffix = if (actual) "实加" else "约"
@@ -638,11 +655,14 @@ private fun StatItem(
 
 @Composable
 private fun TankCapacityDialog(
-    initialLiters: Int,
+    initialCentiLiters: Int,
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
-    var liters by remember { mutableIntStateOf(initialLiters) }
+    var centiLiters by remember { mutableIntStateOf(initialCentiLiters) }
+    // ⚠ LocalContext.current 是 @Composable 调用，必须在组合上下文里先取出来；
+    // 放进 onConfirm 的 lambda 里编译报「@Composable invocations can only happen from …」。
+    val context = LocalContext.current
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -650,15 +670,25 @@ private fun TankCapacityDialog(
     ) {
         FuelDialogCard(
             title = "油箱容量",
-            subtitle = "用于按油量百分比换算实际油耗",
+            subtitle = "用于按油量百分比换算实际油耗，可精确到 0.01 L",
             onDismiss = onDismiss,
-            onConfirm = { onConfirm(liters) },
+            onConfirm = {
+                if (centiLiters <= 0) {
+                    Toast.makeText(context, "油箱容量要大于 0", Toast.LENGTH_SHORT).show()
+                } else {
+                    onConfirm(centiLiters)
+                }
+            },
         ) {
-            DigitStepperRow(initialValue = initialLiters, onValueChange = { liters = it })
+            TankStepperRow(
+                modifier = Modifier.fillMaxWidth(),
+                initialCentiLiters = initialCentiLiters,
+                onValueChange = { centiLiters = it },
+            )
 
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "$liters L",
+                text = "${FuelLedger.formatTank(centiLiters)} L",
                 style = AppTheme.typography.headlineLarge,
                 color = AppTheme.colors.textColorAccent,
             )
@@ -673,7 +703,7 @@ fun FuelLedgerScreenPreview() {
         FuelLedgerScreen(
             uiState = FuelLedgerUIState(),
             onPromptEnabledChange = {},
-            onTankLitersChange = {},
+            onTankCentiLitersChange = {},
             onDeleteEntry = {},
             onUpdateEntryAmount = { _, _, _, _ -> },
             onAddManualEntry = { _, _, _ -> },

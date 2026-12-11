@@ -26,10 +26,19 @@ class FuelLedgerViewModel @Inject constructor(
     private val prefs = context.getSharedPreferences(Utils.PREFS_NAME, Context.MODE_PRIVATE)
 
     init {
+        // 油箱容量 v5.3.16 之后改成「0.01 L」存，老键是整数升 ⇒ 读不到新键时按旧键 ×100 迁移。
+        val legacyTank = prefs.getInt(Utils.FUEL_TANK_LEGACY_KEY, 0)
+        val storedTank = if (prefs.contains(Utils.FUEL_TANK_KEY)) {
+            prefs.getInt(Utils.FUEL_TANK_KEY, Utils.FUEL_TANK_DEFAULT)
+        } else if (legacyTank > 0) {
+            legacyTank * 100
+        } else {
+            Utils.FUEL_TANK_DEFAULT
+        }
         _uiState.update {
             it.copy(
                 promptEnabled = prefs.getBoolean(Utils.FUEL_PROMPT_KEY, false),
-                tankLiters = prefs.getInt(Utils.FUEL_TANK_KEY, Utils.FUEL_TANK_DEFAULT),
+                tankCentiLiters = storedTank.takeIf { tank -> tank > 0 } ?: Utils.FUEL_TANK_DEFAULT,
                 lastPricePerLiterCents = prefs.getInt(Utils.FUEL_LAST_PRICE_KEY, 0)
                     .takeIf { price -> price > 0 },
             )
@@ -38,11 +47,11 @@ class FuelLedgerViewModel @Inject constructor(
     }
 
     fun reload() = viewModelScope.launch {
-        val tankLiters = _uiState.value.tankLiters
+        val tankCentiLiters = _uiState.value.tankCentiLiters
         val entries = withContext(Dispatchers.IO) {
             FuelLedger.readAll(context).sortedByDescending { it.timestamp }
         }
-        _uiState.update { it.withDerived(entries, tankLiters) }
+        _uiState.update { it.withDerived(entries, tankCentiLiters) }
     }
 
     fun setPromptEnabled(enabled: Boolean) {
@@ -54,10 +63,10 @@ class FuelLedgerViewModel @Inject constructor(
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    fun setTankLiters(liters: Int) {
-        prefs.edit().putInt(Utils.FUEL_TANK_KEY, liters).commit()
+    fun setTankCentiLiters(centiLiters: Int) {
+        prefs.edit().putInt(Utils.FUEL_TANK_KEY, centiLiters).commit()
         _uiState.update {
-            it.withDerived(it.entries, liters)
+            it.withDerived(it.entries, centiLiters)
         }
     }
 
@@ -125,11 +134,11 @@ class FuelLedgerViewModel @Inject constructor(
 
     private fun FuelLedgerUIState.withDerived(
         entries: List<FuelLedger.Entry>,
-        tankLiters: Int,
+        tankCentiLiters: Int,
     ): FuelLedgerUIState {
         val totalCents = entries.sumOf { it.amountCents }
         val averageCents = if (entries.isEmpty()) 0 else totalCents / entries.size
-        val segments = FuelLedger.consumptionByEntry(entries, tankLiters)
+        val segments = FuelLedger.consumptionByEntry(entries, tankCentiLiters)
         val averagePer100Km = if (segments.isEmpty()) {
             null
         } else {
@@ -145,6 +154,9 @@ class FuelLedgerViewModel @Inject constructor(
             val cost = knownCostSegments.sumOf { (it.costPerKm!! * it.km).toDouble() }
             if (km > 0) (cost / km).toFloat() else null
         }
+        // 反推容量：与当前设定差 1 L 以上才提示，免得每次加 0.3 L 的误差也弹一条。
+        val suggested = FuelLedger.estimateTankCentiLiters(entries)
+            ?.takeIf { kotlin.math.abs(it - tankCentiLiters) >= 100 }
         return copy(
             entries = entries,
             segments = segments,
@@ -152,7 +164,8 @@ class FuelLedgerViewModel @Inject constructor(
             averageCents = averageCents,
             averagePer100Km = averagePer100Km,
             averageCostPerKm = averageCostPerKm,
-            tankLiters = tankLiters,
+            tankCentiLiters = tankCentiLiters,
+            tankSuggestionCentiLiters = suggested,
         )
     }
 }
