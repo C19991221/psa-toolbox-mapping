@@ -45,19 +45,36 @@ function json(obj, status = 200) {
   });
 }
 
-/** 拿到 KV 命名空间。EdgeOne 把它挂在 env 上，个别版本注入成全局，两处都试。 */
-function kvOf(ctx) {
+/**
+ * 候选的 KV 绑定位置。
+ *
+ * 官方文档（`makers-edge-functions/SKILL.md`）明确写着：KV 命名空间是
+ * **控制台绑定时自己起名的全局变量**，不在 `context.env` 上；官方模板里那
+ * 个名字是 `my_kv`。但 Pages Functions 与 Makers Edge Functions 两套运行时
+ * 的注入方式不完全一样，所以两边都试，按顺序取第一个像 KV 的。
+ */
+function kvCandidates(ctx) {
   const env = (ctx && ctx.env) || {};
-  const cands = [
-    env.LB,
-    env.lb,
-    env.KV,
-    env.MY_KV,
-    typeof globalThis !== "undefined" ? globalThis.LB : null,
-    typeof globalThis !== "undefined" ? globalThis.my_kv : null,
+  const g = typeof globalThis !== "undefined" ? globalThis : {};
+  return [
+    ["env.LB", env.LB],
+    ["env.lb", env.lb],
+    ["env.KV", env.KV],
+    ["env.MY_KV", env.MY_KV],
+    ["globalThis.LB", g.LB],
+    ["globalThis.lb", g.lb],
+    ["globalThis.my_kv", g.my_kv],
   ];
-  for (const c of cands) {
-    if (c && typeof c.get === "function" && typeof c.put === "function") return c;
+}
+
+function looksLikeKv(v) {
+  return !!v && typeof v.get === "function" && typeof v.put === "function";
+}
+
+/** 拿到 KV 命名空间，拿不到返回 null。 */
+function kvOf(ctx) {
+  for (const [, v] of kvCandidates(ctx)) {
+    if (looksLikeKv(v)) return v;
   }
   return null;
 }
@@ -188,10 +205,15 @@ export async function onRequest(context) {
   const kv = kvOf(context);
   if (!kv) {
     // 这一步最容易配错：命名空间建好了但没绑到项目，或者绑定变量名不叫 LB。
+    // 所以把「哪些候选名字存在」一并回给调用方，省得靠猜。
     return json(
       {
         ok: false,
         reason: "服务端没有绑定 KV 命名空间（变量名应为 LB）",
+        found: kvCandidates(context)
+          .filter(([, v]) => v !== undefined && v !== null)
+          .map(([name]) => name),
+        hint: "控制台 → KV Storage 建命名空间 → 绑到本项目，变量名填 LB，然后重新部署",
       },
       500
     );
@@ -209,6 +231,7 @@ export async function onRequest(context) {
         ok: true,
         service: "psa-mileage-leaderboard",
         runtime: "edgeone-pages",
+        kv: kvCandidates(context).filter(([, v]) => looksLikeKv(v)).map(([name]) => name)[0] || "",
       });
     }
     return json({ ok: false, reason: "not found" }, 404);

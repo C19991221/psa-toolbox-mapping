@@ -122,6 +122,23 @@ ok("第 7 次上传被限流", r.status === 429 && /频繁/.test(r.body.reason),
 r = await call(kv, "GET", "/nope");
 ok("未知路径 404", r.status === 404 && r.body.reason === "not found", r);
 
+// 官方文档说 KV 是「绑定时起的全局变量名」（模板里叫 my_kv），不在 context.env 上。
+// 这里把内存 KV 挂到 globalThis 上，确认那条注入方式也能拿到，且 /health 会报出来。
+const gKv = memKv();
+globalThis.my_kv = gKv;
+const resGlobal = await mod.onRequest({
+  request: new Request("https://demo.edgeone.app/health"),
+  env: {},
+  params: {},
+});
+const globalBody = JSON.parse(await resGlobal.text());
+ok(
+  "KV 挂全局变量（my_kv）也能认",
+  resGlobal.status === 200 && globalBody.ok === true && globalBody.kv === "globalThis.my_kv",
+  globalBody
+);
+delete globalThis.my_kv;
+
 // 未绑定 KV 时的报错
 const resNoKv = await mod.onRequest({
   request: new Request("https://demo.edgeone.app/health"),
@@ -130,6 +147,7 @@ const resNoKv = await mod.onRequest({
 });
 const noKvBody = JSON.parse(await resNoKv.text());
 ok("未绑 KV 时 500 且提示变量名", resNoKv.status === 500 && /LB/.test(noKvBody.reason), noKvBody);
+ok("未绑 KV 时回 hint", typeof noKvBody.hint === "string" && /KV Storage/.test(noKvBody.hint), noKvBody);
 
 // 落盘内容形状与 node 版一致
 const board = JSON.parse(kv._dump().get("board"));

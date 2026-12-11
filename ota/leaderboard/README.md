@@ -51,17 +51,25 @@ Edge Functions 300 万次调用/月、CPU 300 万 ms/月、KV 存储 1 GB、Blob
 1. 打开 <https://edgeone.ai/register> 注册（腾讯云账号可直接登录），进 **Makers / Pages** 控制台。
 2. **KV Storage** → 新建命名空间，名字随意（例如 `psa-lb`）。
 3. 建 **Pages 项目** → 选「直接上传」或「导入 Git 仓库」（`10_工具箱源码` 这个仓库就行，构建输出目录填 `ota/leaderboard/edgeone`）。
-4. 项目设置 → **KV 绑定**：把第 2 步的命名空间绑进来，**变量名必须填 `LB`**（代码认 `LB`，也兼容 `lb` / `KV` / `MY_KV`）。
+   - 「直接上传」可以直接传 `05_产物\_排行榜服务端\leaderboard-edgeone.zip`（就是 `edgeone/` 目录打成的包，里面只有
+     `functions/[[default]].js` 与 `test-local.mjs`，后者不会被当函数）。
+4. 项目设置 → **KV 绑定**：把第 2 步的命名空间绑进来，**变量名填 `LB`**。
+   代码按 `env.LB` → `env.lb` → `env.KV` → `env.MY_KV` → `globalThis.LB` → `globalThis.lb` → `globalThis.my_kv`
+   顺序找第一个带 `get`/`put` 的对象，所以绑成这七个名字里的任何一个都能用。
+   > EdgeOne 的 Edge Functions 文档说 KV 是**绑定时自己起名的全局变量**（官方模板叫 `my_kv`），
+   > 不在 `context.env` 上；Pages Functions 则常见挂在 `env` 上。两种都试，实测哪个生效会由 `/health` 报出来。
 5. 部署。项目域名形如 `https://<项目名>.edgeone.app`。
 
-> 目录结构必须是 `functions/[[default]].js` —— `[[default]]` 是 EdgeOne 的**多级通配路由**，
+> 目录结构必须是 `functions/[[default]].js` —— `[[default]]` 是 EdgeOne 的**多级通配路由**
+> （官方文档 `makers-edge-functions` 原文：*Catches all unmatched routes*），
 > 这样 `/submit`、`/top`、`/health` 才都进同一个函数。路由大小写敏感，路径末尾斜杠可有可无。
 
 ## A-2 自检
 
 ```powershell
 curl.exe --noproxy '*' https://<项目名>.edgeone.app/health
-# {"ok":true,"service":"psa-mileage-leaderboard","runtime":"edgeone-pages"}
+# {"ok":true,"service":"psa-mileage-leaderboard","runtime":"edgeone-pages","kv":"env.LB"}
+# 末尾 kv 是实际命中的绑定名，部署后第一眼看这个就知道 KV 认没认上。
 
 curl.exe --noproxy '*' -X POST -H "content-type: application/json" `
   -d '{\"d\":\"testdevice0001\",\"n\":\"测试\",\"k\":123}' `
@@ -72,15 +80,16 @@ curl.exe --noproxy '*' "https://<项目名>.edgeone.app/top?n=20&d=testdevice000
 # {"top":[{"n":"测试","k":123}],"total":1,"myRank":1,"updated":...}
 ```
 
-如果 `/health` 回了 `{"ok":false,"reason":"服务端没有绑定 KV 命名空间（变量名应为 LB）"}`，
-就是第 4 步没做或变量名不叫 `LB`。
+如果 `/health` 回了 HTTP 500 且 `reason` 是「服务端没有绑定 KV 命名空间（变量名应为 LB）」，
+就是第 4 步没做或变量名不在这七个里；响应里的 `found` 会列出**运行时实际存在**的候选名，
+`hint` 给出下一步操作。
 
 ## A-3 本地先跑一遍（不联网也能验）
 
 ```bash
 cd ota/leaderboard/edgeone
-node test-local.mjs      # 内存 KV 下跑 17 条用例
-# 结果：PASS 17 / FAIL 0
+node test-local.mjs      # 内存 KV 下跑 19 条用例
+# 结果：PASS 19 / FAIL 0
 ```
 
 ## A-4 换成自有域名（可选）
