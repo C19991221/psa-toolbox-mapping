@@ -147,6 +147,13 @@ object LbClient {
                 .build()
             RemoteHttp.client.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
+                // 429/400 时服务端回的也是 `{"ok":false,"reason":"中文原因"}`。
+                // 直接把 `HTTP 429: {...}` 抛给用户，看见的是一串 JSON，等于没说。
+                val reason = runCatching {
+                    val root = JSONObject(text)
+                    if (root.optBoolean("ok", false)) null else root.optString("reason", "")
+                }.getOrNull()
+                if (!reason.isNullOrBlank()) throw IOException(reason)
                 if (!response.isSuccessful) {
                     throw IOException("HTTP ${response.code}: ${text.take(120)}")
                 }
