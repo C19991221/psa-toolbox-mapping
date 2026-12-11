@@ -13,8 +13,10 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -95,7 +97,11 @@ fun FuelEntryForm(
     }
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            // IntrinsicSize.Min：行高由「最高的那一列」决定（数字列 = 加减钮 + 数字格），
+            // 分隔线只在这段高度里居中画一条，不再反过来撑高整行。
+        .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.Top,
     ) {
         // ── 总金额：百十个元 . 角分 ──
@@ -116,11 +122,16 @@ fun FuelEntryForm(
         }
 
         // ── 中间短分隔线：两组数字靠在一起时容易看串，一条细竖线就分得开 ──
+        // ⚠ 高度**不能**写死：之前是 height(200.dp) + padding(vertical=48.dp)，
+        //   合计 296dp，而两侧数字列只有 ~156dp ⇒ 多出的 140dp 全变成
+        //   数字与按钮之间的大片空白（用户 m25249「还大量空白」的真因）。
+        //   现在 fillMaxHeight() 只吃 Row 的高度（Row 由 IntrinsicSize.Min 定高），
+        //   上下各留 12dp 内边距，线永远跟数字列等高。
         Box(
             modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 48.dp)
+                .fillMaxHeight()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .width(1.dp)
-                .height(200.dp)
                 .background(AppTheme.colors.glassBorderColor),
         )
 
