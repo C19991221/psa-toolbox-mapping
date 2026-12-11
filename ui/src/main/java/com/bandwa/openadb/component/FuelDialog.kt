@@ -72,13 +72,14 @@ fun FuelDialogCard(
         }
         Spacer(Modifier.height(10.dp))
 
-        // 内容按自然高度排，不要再挂 weight —— 之前是 `weight(1f, fill = false)`，
-        // 外层 Column 的高度上限是「屏高 − 32dp」，weight 会把这份剩余高度**整块预留**给
-        // 内容槽（内容只占槽顶一小段），于是数字与按钮之间空出上百 px，
-        // 车机上量到的就是这个空洞（弹窗 488px 高，数字到按钮空了 118px）。
-        // 代价：极端字号下内容超出时被裁，靠下面的 heightIn 兜住，不加 verticalScroll
-        // （滚动容器会吞掉数字位的上下拖动）。
+        // 内容槽挂 weight(fill = false)：这份剩余高度是**预算**，内容按自然高度画、
+        // 不撑开，按钮因此永远被压在框内（车机屏只有 384dp 高，去掉 weight 会把按钮顶出屏幕）。
+        // ⚠ 空白不是这里造成的：真因是分隔线写死 height(200dp)+padding(48dp×2)=296dp
+        //   把 Row 撑到 555px（见 FuelAmountInput.kt 的 FuelEntryForm）。那条已修，
+        //   现在内容自然高度≈预算，槽里只剩几 dp。
+        // 不要加 verticalScroll —— 滚动容器会把数字位的上下拖动当成翻页吞掉（m24745）。
         Column(
+            modifier = Modifier.weight(1f, fill = false),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
         )
