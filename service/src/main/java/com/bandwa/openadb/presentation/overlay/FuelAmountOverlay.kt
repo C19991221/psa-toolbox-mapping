@@ -237,14 +237,15 @@ private fun FuelAmountContent(
     onConfirm: (Int, Int?, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var value by remember {
-        mutableStateOf(
-            FuelEntryValue(
-                amountCents = initialAmountCents,
-                pricePerLiterCents = lastPricePerLiterCents?.takeIf { it > 0 },
-            )
+    // 只用第一次组合时的值做初值：若把 value 当 initial 传下去，
+    // 每改一位都会换 remember 的 key，轮盘状态被反复重建（拖动会顿）。
+    val initialValue = remember {
+        FuelEntryValue(
+            amountCents = initialAmountCents,
+            pricePerLiterCents = lastPricePerLiterCents?.takeIf { it > 0 },
         )
     }
+    var value by remember { mutableStateOf(initialValue) }
     val afterPercent by percentAfter.collectAsState()
 
     val context = LocalContext.current
@@ -278,7 +279,7 @@ private fun FuelAmountContent(
             },
         ) {
             FuelEntryForm(
-                initial = value,
+                initial = initialValue,
                 onValueChange = { value = it },
             )
         }
