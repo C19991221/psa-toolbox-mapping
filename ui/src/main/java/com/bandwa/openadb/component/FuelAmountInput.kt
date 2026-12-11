@@ -206,7 +206,8 @@ private fun PriceStepperRow(
                 digit = digit,
                 onStep = { delta ->
                     val next = stepUnit(value, unitValue, digit, delta)
-                    onChange(if (next <= 0) 0 else next)
+                    // 减到 0 就当作「未填」：不然会画成灰字默认价，看着像自己跳了。
+                    onChange(if (next <= 0) null else next)
                 },
                 dimmed = unset,
             )
