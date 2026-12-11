@@ -110,6 +110,15 @@ fun FuelEntryForm(
             )
         }
 
+        // ── 中间短分隔线：两组数字靠在一起时容易看串，一条细竖线就分得开 ──
+        Box(
+            modifier = Modifier
+                .padding(top = 26.dp)
+                .width(1.dp)
+                .height(160.dp)
+                .background(AppTheme.colors.glassBorderColor),
+        )
+
         // ── 油价：整数两位 + 小数两位 ──
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             FieldLabel("油价（元/L）")
@@ -288,9 +297,13 @@ private fun DigitColumn(
                         onDragCancel = { accumulated = 0f },
                     ) { _, dragAmount ->
                         accumulated += dragAmount
+                        // ⚠ 这里曾经写成 `accumulated -= step * threshold`：向下拖时
+                        // accumulated 为正、step 为 -1，减负数等于越加越大 ⇒ while 永不退出，
+                        // 主线程卡死（实测 ANR「Input dispatching timed out … Waited 5000ms」）。
+                        // 正确写法是加，方向语义：上拖（负）增、下拖（正）减。
                         while (abs(accumulated) >= threshold) {
                             val step = if (accumulated < 0) 1 else -1
-                            accumulated -= step * threshold
+                            accumulated += step * threshold
                             increasing = step > 0
                             currentOnStep(step)
                         }

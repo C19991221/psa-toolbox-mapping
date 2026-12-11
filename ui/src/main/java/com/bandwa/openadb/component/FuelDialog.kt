@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,7 +44,6 @@ fun FuelDialogCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = AppTheme.colors
-    val scrollState = rememberScrollState()
     val maxHeight = (LocalConfiguration.current.screenHeightDp - 32).dp
 
     Column(
@@ -75,9 +72,11 @@ fun FuelDialogCard(
         }
         Spacer(Modifier.height(10.dp))
 
-        // 内容自然高度；只有屏幕真的放不下时才滚动（外层 heightIn 兜底）。
+        // 内容自然高度；放不下时由 weight(fill=false) 从上方裁掉，**不要加 verticalScroll** ——
+        // 滚动容器会把数字位的上下拖动当成翻页吞掉（用户 m24745「怎么不能滚动调数了」）。
+        // 按钮行因此永远留在屏幕内，代价只是极端字号下内容被裁。
         Column(
-            modifier = Modifier.verticalScroll(scrollState),
+            modifier = Modifier.weight(1f, fill = false),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
         )
