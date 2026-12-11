@@ -4,25 +4,27 @@
 
 **不部署也完全没问题**：APK 里 `LB_BASE` 是空串时，这一整块界面不显示，其余功能不受影响。
 
-目录里有两个等价实现，**逻辑与规则完全一致**，选一个：
+目录里有三个等价实现，**接口与规则完全一致**（`/submit` `/top` `/health`，同样的限流与跳变判定），选一个：
 
 | 文件 | 跑在哪 | 什么时候选它 |
 |---|---|---|
-| `server.js` | 任意国内 VPS / 家里小主机 / 树莓派（Node ≥ 18，零依赖） | **推荐** —— 见下方「为什么默认不是 Cloudflare」 |
-| `worker.js` | Cloudflare Workers + KV（免费额度） | 有海外出口、或就想用 Cloudflare 时 |
+| `edgeone/functions/[[default]].js` | 腾讯云 EdgeOne Pages Functions + KV（免费额度） | **★ 推荐 ★** —— 免服务器、免备案，国内直连可达 |
+| `server.js` | 任意国内 VPS / 家里小主机 / 树莓派（Node ≥ 18，零依赖） | 手里已经有服务器时；或想完全自控数据 |
+| `worker.js` | Cloudflare Workers + KV | 仅当你的网络能通 `*.workers.dev`（我们的实测是不能） |
 
-## ★ 为什么默认不是 Cloudflare（2026-12-11 实测）★
+## ★ 后端连通性实测（2026-12-11）★
 
 ```
 curl --noproxy '*' https://workers.dev                                  → 000（超时 12s）
 curl        https://workers.dev                                          → 000（走 127.0.0.1:7897 代理，超时 15s）
 curl --noproxy '*' https://example.vercel.app                            → 000（超时 12s）
+curl --noproxy '*' https://functions-kv.edgeone.app                      → 404（1.96s，域名通、只是路径不存在）
 curl --noproxy '*' https://raw.githubusercontent.com/…/lasted_version    → 200（3.4s）
 curl        https://raw.githubusercontent.com/…/lasted_version           → 200（0.86s，走代理）
 ```
 
-`*.workers.dev` 是本机**直连与代理都不通**的域名，车机走国内 4G 只会更差
-⇒ 用 Cloudflare 部署等于功能摆设。所以 **`server.js` 是默认方案**。
+`*.workers.dev` 与 `*.vercel.app` 在本机**直连与代理都不通**，车机走国内 4G 只会更差；
+`*.edgeone.app` 直连 1.9 秒可达 ⇒ **默认方案定为 EdgeOne Pages**。
 
 ## 它存什么
 
@@ -39,7 +41,56 @@ curl        https://raw.githubusercontent.com/…/lasted_version           → 2
 
 ---
 
-# 方案 A（推荐）：`server.js`
+# 方案 A（推荐）：EdgeOne Pages Functions
+
+目录：`edgeone/`。**不用服务器、不用备案、不用信用卡**，免费额度（2026-12-11 查自 `pages.edgeone.ai/pricing`）：
+Edge Functions 300 万次调用/月、CPU 300 万 ms/月、KV 存储 1 GB、Blob 简单操作 100 万次/月。
+
+## A-1 建项目
+
+1. 打开 <https://edgeone.ai/register> 注册（腾讯云账号可直接登录），进 **Makers / Pages** 控制台。
+2. **KV Storage** → 新建命名空间，名字随意（例如 `psa-lb`）。
+3. 建 **Pages 项目** → 选「直接上传」或「导入 Git 仓库」（`10_工具箱源码` 这个仓库就行，构建输出目录填 `ota/leaderboard/edgeone`）。
+4. 项目设置 → **KV 绑定**：把第 2 步的命名空间绑进来，**变量名必须填 `LB`**（代码认 `LB`，也兼容 `lb` / `KV` / `MY_KV`）。
+5. 部署。项目域名形如 `https://<项目名>.edgeone.app`。
+
+> 目录结构必须是 `functions/[[default]].js` —— `[[default]]` 是 EdgeOne 的**多级通配路由**，
+> 这样 `/submit`、`/top`、`/health` 才都进同一个函数。路由大小写敏感，路径末尾斜杠可有可无。
+
+## A-2 自检
+
+```powershell
+curl.exe --noproxy '*' https://<项目名>.edgeone.app/health
+# {"ok":true,"service":"psa-mileage-leaderboard","runtime":"edgeone-pages"}
+
+curl.exe --noproxy '*' -X POST -H "content-type: application/json" `
+  -d '{\"d\":\"testdevice0001\",\"n\":\"测试\",\"k\":123}' `
+  https://<项目名>.edgeone.app/submit
+# {"ok":true,"rank":1,"total":1}
+
+curl.exe --noproxy '*' "https://<项目名>.edgeone.app/top?n=20&d=testdevice0001"
+# {"top":[{"n":"测试","k":123}],"total":1,"myRank":1,"updated":...}
+```
+
+如果 `/health` 回了 `{"ok":false,"reason":"服务端没有绑定 KV 命名空间（变量名应为 LB）"}`，
+就是第 4 步没做或变量名不叫 `LB`。
+
+## A-3 本地先跑一遍（不联网也能验）
+
+```bash
+cd ota/leaderboard/edgeone
+node test-local.mjs      # 内存 KV 下跑 17 条用例
+# 结果：PASS 17 / FAIL 0
+```
+
+## A-4 换成自有域名（可选）
+
+Pages 项目设置 → 域名管理 → 添加自定义域名 → 按提示加 CNAME。免费版带托管证书。
+换域名后 APK 里的 `psa.lbBase` 要跟着改并**重新出包**（地址是编译期常量）。
+
+---
+
+# 方案 B：自己的服务器（`server.js`）
 
 ```bash
 # 1. 把 server.js 拷到服务器
@@ -90,7 +141,7 @@ WantedBy=multi-user.target
 
 ---
 
-# 方案 B：Cloudflare Workers（`worker.js`）
+# 方案 C：Cloudflare Workers（`worker.js`）
 
 > 仅在本机/车机能通 `*.workers.dev` 时有意义，见上文实测。
 
@@ -159,17 +210,16 @@ psa.lbBase=https://psa-mileage-leaderboard.<子域>.workers.dev
 | 榜单容量 | `MAX_ENTRIES = 5000` | 只保留前 5000 名，防止 KV 值无限膨胀 |
 
 **这些是"防手滑"级别的，不是防恶意**：设备编号是客户端生成的，改 APK 就能伪造。
-如果要真防，可以加 Cloudflare Turnstile 或者在 Worker 里接一个需要登录的校验 —— 但那样就得收集账号，跟现在"不传任何身份信息"的取舍冲突，所以先不做。
+如果要真防，可以加人机校验或在服务端加一个需要登录的校验 —— 但那样就得收集账号，跟现在"不传任何身份信息"的取舍冲突，所以先不做。
 
 ## 改数据
 
+**EdgeOne**：控制台 → KV Storage → 命名空间 → 键 `board` → 直接编辑 JSON，删掉对应 device id 那一条。
+
+**Cloudflare**：
+
 ```powershell
-# 看当前库
 wrangler kv key get board --namespace-id <id> --remote
 ```
 
-删某个刷榜的：
-
-```powershell
-# 直接在 Cloudflare 控制台 KV 里编辑这个 JSON，删掉对应 device id
-```
+**自备服务器**：直接编辑 `board.json` 再重启进程（或不管，下次 `saveBoard` 会覆盖成内存里的版本）。
