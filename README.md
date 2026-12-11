@@ -11,7 +11,7 @@
 ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-1.9.25-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-2024.12.01-4285F4?logo=jetpackcompose&logoColor=white)
-![Version](https://img.shields.io/badge/version-5.3.16%20(build%2078)-blue)
+![Version](https://img.shields.io/badge/version-5.4.0%20(build%201)-blue)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
 
 [功能特性](#功能特性) · [本仓库做了什么](#本仓库做了什么) · [界面预览](#界面预览) · [技术栈](#技术栈) · [项目架构](#项目架构) · [核心机制](#核心机制dex-热补丁) · [快速开始](#快速开始) · [发布与在线更新](#发布与在线更新) · [贡献](#贡献指南) · [License](#license)
@@ -22,7 +22,7 @@
 
 ## 本仓库做了什么
 
-本仓库是在 [bandwa/psa-toolbox](https://github.com/band-wa/psa-toolbox)（GPL-3.0）基础上继续开发的版本，由 **天才大熊猫** 维护并发布，安装包版本串形如 `工具箱开发版5.3.16 (build 41)` —— 大版本只在功能有明显变化时才动，界面微调只递增 build 号，便于与原作者发布的同名版本区分。
+本仓库是在 [bandwa/psa-toolbox](https://github.com/band-wa/psa-toolbox)（GPL-3.0）基础上继续开发的版本，由 **天才大熊猫** 维护并发布，安装包版本串形如 `工具箱开发版5.4.0 (build 1)` —— 大版本（marketing）只在**功能有明显变化**时才动，修 bug / 调 UI 只递增 build 号，便于与原作者发布的同名版本区分。
 
 在原版之上做的事情只有四类：
 
@@ -233,7 +233,9 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 本仓库自己发布安装包，走 `ota/` 目录 + GitHub raw 直链（**不在 GitHub Releases 发**）：
 
 ```bash
-# 1. 递增 build 号（versionCode 与 versionName 都由它决定）
+# 1. 递增版本号
+#    修 bug / 调 UI  → python bump_build.py                （只 +build）
+#    功能有明显变化  → python bump_build.py --marketing 5.5.0（换 marketing，build 归 1）
 python bump_build.py
 
 # 2. 出包（R8 后约 2.6 MB）
@@ -244,8 +246,14 @@ python ota/publish_ota.py --apk app/build/outputs/apk/release/app-release.apk \
     --info 更新日志.txt
 
 # 4. 提交推送，raw 直链约 5 分钟生效
-git add ota version.properties && git commit -m "chore(ota): 发布 build 44" && git push
+git add ota version.properties && git commit -m "chore(ota): 发布 5.4.0 build 1" && git push
 ```
+
+**版本号口径**（用户 2026-12-11 定）：`marketing` 只在**功能变化**时升、升时 `build` 归 1；
+修 bug / UI 调整只升 `build`。`versionCode` **不等于** `build`，而是
+`(major*10000 + minor*100 + patch) * 1000 + build` —— 否则换大版本时 build 归 1
+会被系统判成降级而拒装。这条公式在 `app/build.gradle.kts` 的 `versionCodeValue`
+与 `bump_build.py` 的 `version_code()` 各有一份，**必须同步改**。
 
 版本号**不用手写**：`version.properties` 里的 `marketing` / `build` 是唯一真源，
 `app/build.gradle.kts` 与 `ota/publish_ota.py` 都读它，两边自动一致。
