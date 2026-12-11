@@ -70,6 +70,8 @@ android {
 
         buildConfigField("String", "OTA_BASE", buildConfigString(deployValue("deploy.otaBase")))
         buildConfigField("String", "INFO_BASE", buildConfigString(deployValue("deploy.infoBase")))
+        // 里程排行榜（可选）。空串 = 未部署，相关界面全部隐藏。
+        buildConfigField("String", "LB_BASE", buildConfigString(deployValue("deploy.lbBase")))
         buildConfigField(
             "String",
             "UMENG_APP_KEY",

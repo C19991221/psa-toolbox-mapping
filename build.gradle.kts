@@ -26,3 +26,6 @@ extra["deploy.otaBase"] = deployValue("psa.otaBase", "PSA_OTA_BASE")
 extra["deploy.infoBase"] = deployValue("psa.infoBase", "PSA_INFO_BASE")
 extra["deploy.umengKey"] = deployValue("psa.umengKey", "PSA_UMENG_KEY")
 extra["deploy.shafaEndpoint"] = deployValue("psa.shafaEndpoint", "PSA_SHAFA_ENDPOINT")
+// 里程排行榜的服务器地址（可选功能）。不配 = 界面上那条一直是灰的，
+// 不会有人莫名其妙把里程传到我们不知道的地方去。
+extra["deploy.lbBase"] = deployValue("psa.lbBase", "PSA_LB_BASE")

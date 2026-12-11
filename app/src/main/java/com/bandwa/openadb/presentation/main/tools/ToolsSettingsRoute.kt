@@ -70,6 +70,9 @@ fun ToolsSettingsRoute(
         uiState = uiState,
         changeOnlyUnlockTrunk = viewModel::changeOnlyUnlockTrunk,
         fixUDisk = viewModel::fixUDisk,
+        changeLeaderboardEnabled = viewModel::setLeaderboardEnabled,
+        changeLeaderboardNick = viewModel::setLeaderboardNick,
+        refreshLeaderboard = viewModel::refreshLeaderboard,
     )
 }
 
@@ -78,6 +81,9 @@ fun ToolsSettingsScreen(
     uiState: ToolsSettingsUIState,
     changeOnlyUnlockTrunk: (Boolean) -> Unit,
     fixUDisk: () -> Unit,
+    changeLeaderboardEnabled: (Boolean) -> Unit = {},
+    changeLeaderboardNick: (String) -> Unit = {},
+    refreshLeaderboard: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -531,6 +537,21 @@ fun ToolsSettingsScreen(
             }
         }
 
+        // 总里程排行榜（用户 m25755）：入口挂在「实际总里程」这一组数据的下面，
+        // 开关默认关，关着不上传也不取榜。
+        LeaderboardSection(
+            available = uiState.leaderboardAvailable,
+            enabled = uiState.leaderboardEnabled,
+            nick = uiState.leaderboardNick,
+            totalMileageKm = uiState.totalMileageKm,
+            loading = uiState.leaderboardLoading,
+            board = uiState.leaderboard,
+            error = uiState.leaderboardError,
+            onEnabledChange = changeLeaderboardEnabled,
+            onNickChange = changeLeaderboardNick,
+            onRefresh = refreshLeaderboard,
+        )
+
         SelectionText(
             modifier = Modifier.padding(top = 32.dp),
             text = "仅解锁后备箱",
@@ -539,7 +560,6 @@ fun ToolsSettingsScreen(
                 appsAnalysisInfo = "使用车载钥匙上的后备箱按钮解锁后备箱时，不解锁车门仅解锁后备箱"
             }
         )
-
         SwitchGroup(
             check = uiState.isOnlyUnlockTrunk,
             title = "使用钥匙开启后备箱时，仅解锁后备箱不解锁车门",
