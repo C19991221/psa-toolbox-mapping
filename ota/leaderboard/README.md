@@ -51,8 +51,8 @@ Edge Functions 300 万次调用/月、CPU 300 万 ms/月、KV 存储 1 GB、Blob
 1. 打开 <https://edgeone.ai/register> 注册（腾讯云账号可直接登录），进 **Makers / Pages** 控制台。
 2. **KV Storage** → 新建命名空间，名字随意（例如 `psa-lb`）。
 3. 建 **Pages 项目** → 选「直接上传」或「导入 Git 仓库」（`10_工具箱源码` 这个仓库就行，构建输出目录填 `ota/leaderboard/edgeone`）。
-   - 「直接上传」可以直接传 `05_产物\_排行榜服务端\leaderboard-edgeone.zip`（就是 `edgeone/` 目录打成的包，里面只有
-     `functions/[[default]].js` 与 `test-local.mjs`，后者不会被当函数）。
+   - 「直接上传」可以直接传 `05_产物\_排行榜服务端\leaderboard-edgeone.zip`（3,691 B，里面只有
+     `functions/[[default]].js`；`test-local.mjs` 只给本地自测用，不进部署包）。
 4. 项目设置 → **KV 绑定**：把第 2 步的命名空间绑进来，**变量名填 `LB`**。
    代码按 `env.LB` → `env.lb` → `env.KV` → `env.MY_KV` → `globalThis.LB` → `globalThis.lb` → `globalThis.my_kv`
    顺序找第一个带 `get`/`put` 的对象，所以绑成这七个名字里的任何一个都能用。
