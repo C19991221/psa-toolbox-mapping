@@ -18,6 +18,7 @@ import com.bandwa.openadb.util.NetworkUtils
 import com.bandwa.openadb.util.Utils
 import com.bandwa.openadb.util.apk.RemoteHttp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -43,6 +44,7 @@ fun StartupUpdatePrompt() {
     /** 下载进度弹窗；< 0 = 没在下载。 */
     var downloadProgress by remember { mutableStateOf(-1f) }
     var downloadText by remember { mutableStateOf("") }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(Unit) {
         // 冷启动只查一次：HomeScreen 由 setContent 建一次，Tab 切换不会重进这里。
@@ -70,12 +72,25 @@ fun StartupUpdatePrompt() {
             remote to info
         }
 
-        // 查不到 / 没网 / 已是最新 ⇒ 静默退出，界面上什么都不出现。
+        // 查不到 / 没网 / 没有更新 ⇒ 静默退出，界面上什么都不出现。
         if (remote.isEmpty()) return@LaunchedEffect
         val local = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
-        if (remote == local.trim()) return@LaunchedEffect
+        // ⚠ 与「关于软件」不同：那里是字符串相等就提示（手动点，最多多提示一次）。
+        //   这里是自动弹窗，必须**只在新版本时才打扰**，否则本地装的是 build 7、
+        //   远端还是 build 1 时会提示用户「更新」到旧版（降级安装会失败）。
+        val remoteBuild = parseBuildNumber(remote)
+        val localBuild = parseBuildNumber(local)
+        val remoteMarketing = parseMarketing(remote)
+        val localMarketing = parseMarketing(local)
+        val isNewer = when {
+            remoteMarketing != null && localMarketing != null && remoteMarketing != localMarketing ->
+                remoteMarketing > localMarketing
+            remoteBuild != null && localBuild != null -> remoteBuild > localBuild
+            else -> remote.trim() != local.trim()
+        }
+        if (!isNewer) return@LaunchedEffect
 
         updateInfo = info.ifBlank { "本次更新没有填写更新日志。" }
         remoteVersion = remote
@@ -98,7 +113,7 @@ fun StartupUpdatePrompt() {
                 remoteVersion = null
                 downloadProgress = 0f
                 downloadText = "正在下载最新版本…"
-                scope.launch {
+                downloadJob = scope.launch {
                     try {
                         when (val downloaded = ApkInstaller.download(
                             context,
@@ -126,6 +141,7 @@ fun StartupUpdatePrompt() {
                         // 成功/失败/取消都要归零，否则下次冷启动的弹窗状态是脏的。
                         downloadProgress = -1f
                         downloadText = ""
+                        downloadJob = null
                     }
                 }
             },
@@ -140,10 +156,39 @@ fun StartupUpdatePrompt() {
             title = "下载更新",
             progress = downloadProgress,
             progressText = downloadText,
-            // 这里不给「取消下载 / 后台下载」：冷启动流程只走一次，
-            // 中途退出会把半包留在缓存目录里。要这些能力去「关于软件」。
+            // 冷启动弹窗在车机上没有返回键兜底，下载中卡住就彻底出不来，
+            // 所以这里必须给「取消下载」——取消后照常可以下次冷启动再试。
+            cancelText = "取消下载",
+            onCancel = {
+                downloadJob?.cancel()
+                downloadJob = null
+                downloadProgress = -1f
+                downloadText = ""
+            },
         )
     }
+}
+
+/**
+ * 从 `工具箱开发版5.4.0 (build 7)` 里取 build 号；取不到给 null。
+ * 只看 `(build N)` 里的 N —— versionCode 在车上不一定可信（旧包有对不上的）。
+ */
+internal fun parseBuildNumber(versionName: String): Int? =
+    Regex("""\(build\s+(\d+)\)""").find(versionName)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+/**
+ * 从 `工具箱开发版5.4.0 (build 7)` 里取功能版本号 `5.4.0` 并压成可比较的整数。
+ *
+ * 压成 `主*10000 + 次*100 + 修订`：`5.4.0` → `50400`、`5.3.16` → `50316`。
+ * 分两段判是因为 build 号会随功能版本归零：`5.3.16 (build 81)` 比
+ * `5.4.0 (build 1)` 的 build 大，但功能上是旧的 —— 必须先比功能版本。
+ */
+internal fun parseMarketing(versionName: String): Int? {
+    val m = Regex("""(\d+)\.(\d+)\.(\d+)""").find(versionName) ?: return null
+    val (major, minor, patch) = m.destructured
+    return (major.toIntOrNull() ?: return null) * 10000 +
+        (minor.toIntOrNull() ?: return null) * 100 +
+        (patch.toIntOrNull() ?: return null)
 }
 
 /** 与「关于软件」里的文件名分开，免得两边同时下载撞同一个文件。 */
