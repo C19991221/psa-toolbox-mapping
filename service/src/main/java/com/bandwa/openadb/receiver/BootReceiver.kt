@@ -59,7 +59,7 @@ class BootReceiver : BroadcastReceiver() {
                     runCatching { StorageClean.auto(context, "开机") }
                 }
 
-                // 开机自启不等那 10 秒：越早拉起越接近「开机就有」，也避开广播超时。
+                // 自启名单：读一次，下面统一按「等 10 秒逐个启动」处理。
                 val bootAutoStartApps = sharedPrefs.getStringSet("bootAutoStartApps", emptySet()) ?: emptySet()
 
                 if (shouldRemindCloseAss) {
