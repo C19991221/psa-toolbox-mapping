@@ -68,9 +68,6 @@ fun BootAutoStartDialog(
     var returnHome by remember {
         mutableStateOf(sharedPrefs.getBoolean("bootAutoStartReturnHome", false))
     }
-    var wakeNoUi by remember {
-        mutableStateOf(sharedPrefs.getBoolean("bootWakeNoUi", false))
-    }
 
     fun saveSelection() {
         sharedPrefs.edit().apply {
@@ -137,15 +134,6 @@ fun BootAutoStartDialog(
                                         )
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
-                                    SwitchGroup(
-                                        check = wakeNoUi,
-                                        title = "不进界面（后台唤醒）",
-                                        onCheckedChange = {
-                                            wakeNoUi = it
-                                            sharedPrefs.edit().putBoolean("bootWakeNoUi", it).apply()
-                                        }
-                                    )
-
                                     SwitchGroup(
                                         check = returnHome,
                                         title = "启动APP后返回桌面",
