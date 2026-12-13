@@ -423,6 +423,10 @@ fun HomeScreen(activity: Activity) {
     val themeManager = LocalThemeManager.current
     val backgroundBrush = themeManager.getBackgroundBrush()
 
+    // 冷启动检查更新（用户 2026-12-13）：有更新才弹窗，没更新静默。
+    // 放在主界面外层，与「首次启动协议框」并存不冲突（协议框在前，更新框查到才出现）。
+    StartupUpdatePrompt()
+
     Box(
         modifier = Modifier
             .fillMaxSize()

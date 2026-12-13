@@ -255,9 +255,12 @@ private fun FuelAmountContent(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.35f))
             .clickable(
+                // 2026-12-13 用户要求：点弹窗外面（遮罩）也要能退出。
+                // 以前这里是空 lambda —— 遮罩只吃点击、不关窗，而车机上返回键又是全局的
+                // （没有导航栏实体键），用户等于被困在框里，只能强杀应用。
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = {},
+                onClick = onDismiss,
             ),
         contentAlignment = Alignment.Center,
     ) {
