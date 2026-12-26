@@ -1,7 +1,6 @@
 package com.bandwa.openadb.service
 
 import android.annotation.SuppressLint
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -112,13 +111,22 @@ class PSAToolBoxService : Service() {
         }
     }
 
-    private var isHvacForeground = false
-
     @Volatile
 
     var shouldHookHvac = false
 
+    /** 上一次从 HVAC_POWER_ON 读到的值，用来判断这个属性到底刷不刷新 */
+    private var acLastRead = 0
+
+    /** 读不回状态时用的本地翻转：true = 下一次写 2 */
+    private var acNextOn = true
+
     private var hvacForegroundMonitor: HvacForegroundMonitor? = null
+
+    private val hvacForegroundState = HvacForegroundState { effective ->
+        HookBridgeHub.hvacForeground = effective
+        dispatchHookEvent("hvac_foreground", effective.toString())
+    }
 
     private var videoViewPresentation: VideoViewPresentation? = null
     var isProjectionRunning = false
@@ -325,10 +333,9 @@ class PSAToolBoxService : Service() {
         AutoClean.start(this, serviceScope)
         try {
             serviceScope.launch(Dispatchers.IO) {
+                HvacAccessibilityCleanup.removeLegacy(this@PSAToolBoxService)
                 if (shouldHookHvac) {
                     startHvacForegroundMonitoring()
-                } else {
-                    HvacAccessibilityHelper.disable(this@PSAToolBoxService)
                 }
 
                 // 注意：启动时不再做开机自启兜底（那个「不进界面」分支已按用户要求整块删除）。
@@ -536,12 +543,6 @@ class PSAToolBoxService : Service() {
 
     private fun CarPropertyValue<*>?.numberOrNull(): Number? = this?.value as? Number
 
-    @Suppress("DEPRECATION")
-    private fun getTopActivityPackageName(): String {
-        val runningTasks = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        return runningTasks?.getRunningTasks(1)?.getOrNull(0)?.topActivity?.packageName ?: ""
-    }
-
     private fun getMyPrefs() = getSharedPreferences("MyPrefs", Context.MODE_PRIVATE)
 
     private fun startHvacForegroundMonitoring() {
@@ -560,15 +561,17 @@ class PSAToolBoxService : Service() {
             hvacForegroundMonitor?.stop()
             hvacForegroundMonitor = null
         }
-        onHvacForegroundChanged(false)
+        hvacForegroundState.disable()
     }
 
     private fun onHvacForegroundChanged(foreground: Boolean) {
-        val effective = shouldHookHvac && foreground
-        if (effective != HookBridgeHub.hvacForeground) {
-            HookBridgeHub.hvacForeground = effective
-            dispatchHookEvent("hvac_foreground", effective.toString())
-        }
+        hvacForegroundState.update(shouldHookHvac, foreground)
+    }
+
+    private fun refreshHvacForeground(): Boolean {
+        val foreground = HvacForeground.isTop(this)
+        hvacForegroundState.update(shouldHookHvac, foreground)
+        return foreground
     }
 
     private fun isDefaultMediaPlay(): Boolean {
@@ -856,8 +859,8 @@ class PSAToolBoxService : Service() {
     }
 
     private fun hvacKnobControl(action: String) {
-        isHvacForeground = (getTopActivityPackageName() == "com.cusc.hvac")
-        if (isHvacForeground && shouldHookHvac) {
+        if (!shouldHookHvac) return
+        if (refreshHvacForeground()) {
             val direction = if (action == "tempAdd") 1 else 0
             sendHvacStep(PROP_HVAC_TEMPERATURE_ADJUST, direction, true)
             sendHvacStep(PROP_HVAC_TEMPERATURE_ADJUST, direction, false)
@@ -865,8 +868,8 @@ class PSAToolBoxService : Service() {
     }
 
     private fun hvacVolumeKeyControl(action: String) {
-        isHvacForeground = (getTopActivityPackageName() == "com.cusc.hvac")
-        if (isHvacForeground && shouldHookHvac) {
+        if (!shouldHookHvac) return
+        if (refreshHvacForeground()) {
             val direction = if (action == "windAdd") 1 else 0
             sendHvacStep(PROP_HVAC_FAN_SPEED_ADJUST, direction, true)
             sendHvacStep(PROP_HVAC_FAN_SPEED_ADJUST, direction, false)
@@ -874,19 +877,66 @@ class PSAToolBoxService : Service() {
     }
 
     private fun hvacAcModeSwitch() {
-        isHvacForeground = (getTopActivityPackageName() == "com.cusc.hvac")
-        if (isHvacForeground && shouldHookHvac) {
+        if (!shouldHookHvac) return
+        if (refreshHvacForeground()) {
             pressAcKey()
         }
     }
 
     private fun pressAcKey() {
-        try {
-            CarGateway.manager.value?.setIntProperty(PROP_HVAC_AC_ON_SET, AREA_DRIVER, 2)
-            CarGateway.manager.value?.setIntProperty(PROP_HVAC_AC_ON_SET, AREA_DRIVER, 1)
-        } catch (e: Exception) {
-            Log.d(Utils.SERVICE_TAG, "pressAcKey failed: ${e.message}")
+        val manager = CarGateway.manager.value
+        if (manager == null) {
+            Log.d(Utils.SERVICE_TAG, "pressAcKey: CarPropertyManager 还没连上")
+            return
         }
+        val powerMode = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(Utils.HVAC_POWER_MODE_KEY, false)
+        if (!powerMode) {
+            // 默认：只在空调页按旋钮电源键时切换 AC 状态（A/C 压缩机开关）。
+            // 沿用原厂空调面板 A/C 按钮的轻触序列：HVAC_AC_ON_SET(area 1) 写 2 再回 1；
+            // 之前测试把 2→1 脉冲改成只写 1，结果按下没反应。
+            val ok = try {
+                manager.setIntProperty(PROP_HVAC_AC_ON_SET, AREA_DRIVER, 2)
+                manager.setIntProperty(PROP_HVAC_AC_ON_SET, AREA_DRIVER, 1)
+                true
+            } catch (e: Exception) {
+                Log.d(Utils.SERVICE_TAG, "pressAcKey 切换 AC 状态失败: ${e.message}")
+                false
+            }
+            Log.d(Utils.SERVICE_TAG, "pressAcKey acstate ok=$ok")
+            return
+        }
+        // 可选：开关整个空调整机。原厂空调屏幕左上角的电源按钮写 HVAC_POWER_ON_SET(area 0x75)，
+        // HAL 收到后打 `--testhvac, set AC OnOff=N`；2/1 交替翻转。
+        val current = try {
+            manager.getIntProperty(PROP_HVAC_POWER_ON, AREA_HVAC_ALL)
+        } catch (e: Exception) {
+            Log.d(Utils.SERVICE_TAG, "pressAcKey 读 HVAC_POWER_ON 失败: ${e.message}")
+            -1
+        }
+        // 读回值跟上一次读到的一样 ⇒ 这个属性根本不刷新，改用本地翻转，
+        // 否则会退化成"每次都写同一个值"，按键看起来就完全没反应。
+        val readable = current == 1 || current == 2
+        val fresh = readable && current != acLastRead
+        if (readable) acLastRead = current
+        val target = when {
+            fresh && current == 1 -> 2
+            fresh && current == 2 -> 1
+            acNextOn -> 2
+            else -> 1
+        }
+        val ok = try {
+            manager.setIntProperty(PROP_HVAC_POWER_ON_SET, AREA_HVAC_ALL, target)
+            true
+        } catch (e: Exception) {
+            Log.d(Utils.SERVICE_TAG, "pressAcKey 写 HVAC_POWER_ON_SET=$target 失败: ${e.message}")
+            false
+        }
+        acNextOn = target == 1
+        Log.d(
+            Utils.SERVICE_TAG,
+            "pressAcKey cur=$current fresh=$fresh target=$target ok=$ok"
+        )
     }
 
     private fun isAvmActive(): Boolean {
@@ -1043,7 +1093,12 @@ class PSAToolBoxService : Service() {
         private const val PROP_MCU_KEY_POWER_RIGHT = 0x2140F04D
         private const val PROP_HVAC_TEMPERATURE_ADJUST = 0x25411912
         private const val PROP_HVAC_FAN_SPEED_ADJUST = 0x25411908
-        private const val PROP_HVAC_AC_ON_SET = 0x2540051E
-        private const val AREA_DRIVER = 1
+    private const val PROP_HVAC_AC_ON_SET = 0x2540051E
+    private const val PROP_HVAC_AC_ON = 0x15400505
+    private const val PROP_HVAC_POWER_ON = 0x25400510
+    private const val PROP_HVAC_POWER_ON_SET = 0x25400521
+    /** 空调面板自己用的 area（屏幕 A/C 按钮写的就是 0x75） */
+    private const val AREA_HVAC_ALL = 0x75
+    private const val AREA_DRIVER = 1
     }
 }

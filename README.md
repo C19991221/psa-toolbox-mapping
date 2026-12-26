@@ -11,7 +11,7 @@
 ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-1.9.25-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-2024.12.01-4285F4?logo=jetpackcompose&logoColor=white)
-![Version](https://img.shields.io/badge/version-5.4.0%20(build%201)-blue)
+![Version](https://img.shields.io/badge/version-5.4.0%20(build%209)-blue)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
 
 [功能特性](#功能特性) · [本仓库做了什么](#本仓库做了什么) · [界面预览](#界面预览) · [技术栈](#技术栈) · [项目架构](#项目架构) · [核心机制](#核心机制dex-热补丁) · [快速开始](#快速开始) · [发布与在线更新](#发布与在线更新) · [贡献](#贡献指南) · [License](#license)
@@ -31,9 +31,9 @@
 | **新页面** | 「按键映射」：13 个键位的单击 / 长按各自绑定启动应用（含会员中心键、车机设置键），两列卡片布局，选应用按系统应用 / 第三方应用过滤 |
 | **新页面** | 「应用管理」：列出车机关键应用与已装第三方应用，点行弹出清缓存 / 清数据 / 卸载（更新），扫码无线安装 APK |
 | **注入载荷** | 「修复PSA工具箱」同时下发按键映射补丁：在 `com.cusc.misc` 的 `KeyEventEmitter` 挂 `psaHandle` / `psaLaunch`，并在 `onKeyClick` 开头插桩；只做加法，不整类替换，原厂分支一个不动 |
-| **发布配套** | `ota/` 在线更新分发目录（raw 直链，更新日志保留最近 10 个版本）、`docs/修改说明.md` 与 `docs/版本说明_v5.3.5.md`、界面截图 |
+| **发布配套** | `ota/` 在线更新分发目录（raw 直连，更新日志保留最近 10 个版本）、`docs/修改说明.md`、`docs/architecture.md`、界面截图 |
 
-与「按键映射」相关的实现细节见 [docs/修改说明.md](docs/修改说明.md)，版本说明见 [docs/版本说明_v5.3.5.md](docs/版本说明_v5.3.5.md)。
+与「按键映射」相关的实现细节见 [docs/修改说明.md](docs/修改说明.md)，模块结构见 [docs/architecture.md](docs/architecture.md)。
 
 版本号由仓库根的 `version.properties`（`marketing` / `build`）统一决定，`app/build.gradle.kts` 与 `ota/publish_ota.py` 都读它，出包前用 `python bump_build.py` 递增 build 号即可。
 
@@ -51,7 +51,7 @@ PSA 工具箱是一个运行在标致 / 雪铁龙车机（Android 9）上的系�
 
 | 模块 | 功能 |
 | --- | --- |
-| **系统设置** | 无线 ADB 开关（5555）、实体空调键代理（旋钮调温 / 音量键调风量 / AC 切换）、**倒挡或打开 360 全景时自动调到最亮**、全面屏手势、FOTA 系统更新开关、状态栏显秒、公告栏 |
+| **系统设置** | 无线 ADB 开关（5555）、实体空调键代理（旋钮调温 / 音量键调风量 / 电源键默认切换 AC 状态，可选开关整个空调）、**倒挡或打开 360 全景时自动调到最亮**、全面屏手势、FOTA 系统更新开关、状态栏显秒、公告栏 |
 | **个性设置** | 开机欢迎语音（可网页上传自定义音频）、原厂桌面修改（壁纸上传、卡片透明度、桌面编辑；按桌面实际状态判定可用性，第三方改版桌面不会被覆盖）、车机头像替换、主题 / 背景 / 字号（三项横排）、**工具箱启动页面**（冷启动生效） |
 | **音乐助手** | 上一曲 / 下一曲 / 播放暂停（自动适配 HiCar、CarLife 或按键注入）、HiCar 方控修复、CarLife 方控修复、多媒体插件安装 |
 | **导航助手** | 高德车机版签名安全检测、一键激活；「DiPlay 相关」分类下两项注入补丁：**保持仪表投屏不被高德空报文清掉**、**导航播报时旋钮调导航音量**（后者需 DiPlay 客户端配合） |
@@ -94,8 +94,7 @@ psa-toolbox/
 ├── app/                              # 应用壳：Application、MainActivity、11 个 Tab 的 feature 包
 │   └── src/main/
 │       ├── assets/modapk/            # 原厂核心件的补丁配置（config.json）
-│       ├── assets/                   # 上传页、运行时签名 keystore、提示音
-│       └── res/xml/                  # 无障碍服务等配置
+│       └── assets/                   # 上传页、运行时签名 keystore、提示音
 ├── core/                             # 基础能力：util、entity、APK 下载校验、DEX 工具、TBOX D-Bus 温度链路
 ├── service/                          # 常驻服务、投屏、hook 桥、安装执行、扫码上传
 ├── hook/                             # 注入到宿主应用的 hook.dex（AIDL 通信桥）
@@ -269,7 +268,7 @@ App 的检查更新是字符串相等比较（`VersionUtils.kt`），一致才�
 - 车控属性 ID、原厂包名、补丁目标类均与固件相关：不同车型/固件需要在 `PSAToolBoxService` 常量与 `app/src/main/assets/modapk/` 中适配。
 - 独立投屏依赖副屏与 Android 9 的 `am display move-stack`；镜像投屏依赖 `createVirtualDisplay`。
 - 热补丁为文本匹配 + 结构化注入，固件升级后可能失效；升级后如提示“核心组件版本过低”，需要重新适配补丁。
-- 性能参考（release 版，Android 9 模拟器）：常驻 PSS ≈ 47 MB，空闲 CPU ≈ 0.2% 单核；开启无障碍空调前台监控后按窗口事件驱动，无 500 ms 高频轮询。
+- 性能参考（release 版，Android 9 模拟器）：常驻 PSS ≈ 47 MB，空闲 CPU ≈ 0.2% 单核；实体空调键开启时以 500 ms 间隔轻量轮询空调前台，不启用无障碍服务。
 - TBOX 机油温度 / 冷却液温度需车机已开启无线 ADB，且 `adb shell` 身份能通过 `su 0 sh -c` 提权；root 代理是 32 位 ARM PIE，动态依赖车机 `/system/lib/libdbus-1.so`，只适配这类 PSA Android 9 车机。
 - 温度换算为 `℃ = raw − 40`（油温与冷却液温度同式），`0x00` / `0xFF` 视为无效值显示 `--`。
 

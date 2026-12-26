@@ -20,6 +20,7 @@ import com.bandwa.openadb.util.PsaExt
 import com.bandwa.openadb.util.ShellUtils
 import com.bandwa.openadb.util.Utils
 import com.bandwa.openadb.util.Utils.HVAC_HOOK_KEY
+import com.bandwa.openadb.util.Utils.HVAC_POWER_MODE_KEY
 import com.bandwa.openadb.util.WifiStateMonitor
 import com.bandwa.openadb.util.apk.RemoteHttp
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -62,11 +63,13 @@ class SystemSettingsViewModel @Inject constructor(
         }
         val adbEnable = ADBControl.isAdbWirelessEnabled()
         val isProxyAirConditionChecked = sharedPreferences.getBoolean(HVAC_HOOK_KEY, false)
+        val isHvacPowerMode = sharedPreferences.getBoolean(HVAC_POWER_MODE_KEY, false)
         val isFullscreenGestureChecked = sharedPreferences.getBoolean(GestureBarController.PREF_ENABLED, false)
         _uiState.value = SystemSettingsUIState(
             isAdbSwitchChecked = adbEnable,
             isAdbEnable = adbEnable,
             isProxyAirConditionChecked = isProxyAirConditionChecked,
+            isHvacPowerMode = isHvacPowerMode,
             isFullscreenGestureChecked = isFullscreenGestureChecked,
             isAutoBrightAvmChecked = PsaExt.autoBrightAvmOn(context)
         )
@@ -191,6 +194,16 @@ class SystemSettingsViewModel @Inject constructor(
             Toast.makeText(context, "已关闭倒挡自动最亮", Toast.LENGTH_SHORT).show()
         }
         _uiState.update { it.copy(isAutoBrightAvmChecked = checked) }
+    }
+
+    fun changeHvacPowerMode(powerMode: Boolean) {
+        sharedPreferences.edit().putBoolean(HVAC_POWER_MODE_KEY, powerMode).apply()
+        Toast.makeText(
+            context,
+            if (powerMode) "电源键改为开关整个空调" else "电源键改为切换 AC 状态",
+            Toast.LENGTH_SHORT
+        ).show()
+        _uiState.update { it.copy(isHvacPowerMode = powerMode) }
     }
 
     fun changeFullscreenGestureState(checked: Boolean) {

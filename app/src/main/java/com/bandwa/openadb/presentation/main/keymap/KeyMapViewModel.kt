@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bandwa.openadb.util.AppPick
+import com.bandwa.openadb.util.PsaExt
 import com.bandwa.openadb.util.PickApp
 import com.bandwa.openadb.util.Utils.getSystemProp
 import com.bandwa.openadb.util.Utils.setSystemProp
@@ -44,7 +45,15 @@ class KeyMapViewModel @Inject constructor(
             }
         }
         val list360 = withContext(Dispatchers.IO) { listModEnabled() }
-        _uiState.update { it.copy(rows = rows, payloadInstalled = payloadInstalled, list360 = list360) }
+        val srcAvailable = withContext(Dispatchers.IO) { PsaExt.srcAvailable(context) }
+        _uiState.update {
+            it.copy(
+                rows = rows,
+                payloadInstalled = payloadInstalled,
+                srcAvailable = srcAvailable,
+                list360 = list360,
+            )
+        }
     }
 
     fun loadInstalledApps() = viewModelScope.launch {
@@ -92,6 +101,10 @@ class KeyMapViewModel @Inject constructor(
         val row = _uiState.value.rows.getOrNull(index) ?: return
         val prop = if (long) row.longProp else row.shortProp
         if (prop.isNullOrEmpty()) return
+        if (prop == SRC_PROP && !_uiState.value.srcAvailable) {
+            _uiState.update { it.copy(message = SRC_MISSING_MSG) }
+            return
+        }
         setSystemProp(prop, target)
         val app = PickApp.of(context, target)
         val rows = _uiState.value.rows.toMutableList()
@@ -161,6 +174,9 @@ class KeyMapViewModel @Inject constructor(
     companion object {
         const val NONE = "none"
 
+        const val SRC_PROP = "persist.bandwa.src.shortclick"
+        const val SRC_MISSING_MSG = "未安装修改过的多媒体，SRC 键不能设置"
+
         private const val HOST_PACKAGE = "com.cusc.misc"
 
         /** 与 ExpertModeViewModel 同一个 prefs 与键：service 侧读的就是它。 */
@@ -204,7 +220,7 @@ class KeyMapViewModel @Inject constructor(
             KeyMapRow("手机互联钢琴键", "persist.bandwa.connect.shortclick", "persist.bandwa.connect.longclick"),
             KeyMapRow(
                 "SRC 切源键",
-                "persist.bandwa.src.shortclick",
+                SRC_PROP,
                 note = "仅装了改版多媒体才生效（由 com.cusc.media 消费，不是我们注入的类）",
             ),
             // 音乐/地图：短按仍由工具箱的 Hook.launchByProp 执行（它读 .shortclick），

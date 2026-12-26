@@ -3,6 +3,7 @@ package com.bandwa.openadb.presentation.main.system
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bandwa.openadb.component.SectionTitle
+import com.bandwa.openadb.component.LiquidDropdownMenu
+import com.bandwa.openadb.component.LiquidDropdownMenuItem
 import com.bandwa.openadb.util.ProcessUtils.killSystemUi
 import com.bandwa.openadb.component.PageTitle
 import com.bandwa.openadb.component.SelectionText
@@ -63,6 +66,7 @@ fun SystemSettingsRoute(
         uiState = uiState,
         changeAdbState = viewModel::refreshAdbState,
         changeProxyAirConditionState = viewModel::changeProxyAirConditionState,
+        changeHvacPowerMode = viewModel::changeHvacPowerMode,
         changeFullscreenGestureState = viewModel::changeFullscreenGestureState,
         changeAutoBrightAvmState = viewModel::changeAutoBrightAvmState,
         changeFotaEnable = viewModel::changeFotaEnable,
@@ -74,6 +78,7 @@ fun SystemSettingsScreen(
     uiState: SystemSettingsUIState,
     changeAdbState: (Boolean) -> Unit,
     changeProxyAirConditionState: (Boolean) -> Unit,
+    changeHvacPowerMode: (Boolean) -> Unit,
     changeFullscreenGestureState: (Boolean) -> Unit,
     changeAutoBrightAvmState: (Boolean) -> Unit,
     changeFotaEnable: (Boolean) -> Unit,
@@ -186,7 +191,7 @@ fun SystemSettingsScreen(
                 text = "实体空调键",
                 showInfoButton = true,
                 infoClickListen = {
-                    showInfoDialog = "功能说明" to "1. 在空调APP页面可以调节温度/风量/AC模式，在其他页面则是原厂功能\n\n2. 按下旋钮[电源键]切换AC模式，旋转旋钮调整温度，方向盘上的音量加减键控制风量\n\n3. 若空调页面音量仍跟随变化或锁屏，请更新车机系统"
+                    showInfoDialog = "功能说明" to "1. 在空调APP页面可以调节温度/风量/AC模式，在其他页面则是原厂功能\n\n2. 按下旋钮[电源键]默认切换AC状态（可在下面改成开关整个空调），旋转旋钮调整温度，方向盘上的音量加减键控制风量\n\n3. 若空调页面音量仍跟随变化或锁屏，请更新车机系统"
                 }
             )
             SwitchGroup(
@@ -194,6 +199,39 @@ fun SystemSettingsScreen(
                 title = "在空调页旋钮控制空调温度/AC模式，音量键控制风量",
                 onCheckedChange = changeProxyAirConditionState
             )
+            var hvacModeExpanded by remember { mutableStateOf(false) }
+            SelectionText(
+                modifier = Modifier.padding(top = 16.dp),
+                text = "空调电源键作用"
+            )
+            Box {
+                TextButton(
+                    text = if (uiState.isHvacPowerMode) "开关整个空调" else "切换 AC 状态"
+                ) {
+                    hvacModeExpanded = !hvacModeExpanded
+                }
+                LiquidDropdownMenu(
+                    expanded = hvacModeExpanded,
+                    onDismissRequest = { hvacModeExpanded = false }
+                ) {
+                    LiquidDropdownMenuItem(
+                        text = "切换 AC 状态",
+                        selected = !uiState.isHvacPowerMode,
+                        onClick = {
+                            changeHvacPowerMode(false)
+                            hvacModeExpanded = false
+                        }
+                    )
+                    LiquidDropdownMenuItem(
+                        text = "开关整个空调",
+                        selected = uiState.isHvacPowerMode,
+                        onClick = {
+                            changeHvacPowerMode(true)
+                            hvacModeExpanded = false
+                        }
+                    )
+                }
+            }
 
             SelectionText(
                 modifier = Modifier
@@ -333,6 +371,7 @@ fun SystemSettingsScreenPreview() {
             uiState = SystemSettingsUIState(),
             changeAdbState = { _ -> },
             changeProxyAirConditionState = { _ -> },
+            changeHvacPowerMode = { _ -> },
             changeFullscreenGestureState = { _ -> },
             changeAutoBrightAvmState = {},
             changeFotaEnable = {}

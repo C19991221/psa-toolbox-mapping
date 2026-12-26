@@ -26,6 +26,8 @@ import java.util.Locale
 object Utils {
     const val PREFS_NAME = "com.bandwa.openadb.preferences"
     const val HVAC_HOOK_KEY = "shouldHookHvac"
+    /** 实体空调键的空调电源键功能：true = 开关整个空调整机（HVAC_POWER_ON_SET），false(默认) = 开关 AC 状态（HVAC_AC_ON_SET）。 */
+    const val HVAC_POWER_MODE_KEY = "hvacPowerMode"
 
     const val COMPAT_MODE_KEY = "compat_mode"
 

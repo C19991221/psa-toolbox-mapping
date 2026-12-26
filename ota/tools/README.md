@@ -13,7 +13,7 @@
 
 | 目录 | 状态 |
 | --- | --- |
-| `hicar/` | ✅ `hicar_fix.apk` 8,587,821 B / versionName `11.5 fix3-psa` / md5 `7f279cee7f2eac30998615b6b52c6c82`（我们在车友版 fix2 基础上做的优化版，见 `01_诊断分析/20261129_HiCar车载端APK优化.md`） |
+| `hicar/` | ✅ `hicar_fix.apk` 8,587,821 B / versionName `11.5 fix3-psa` / md5 `7f279cee7f2eac30998615b6b52c6c82`（我们在车友版 fix2 基础上做的优化版） |
 | `carlife/` | ✅ 已补：`carlife_fix.apk` 7,295,261 B / versionName `4.4.4 fix4` / md5 `50a7f977f16c645ddef448c2173d4def`（含「修改 Carlife 分辨率」入口 `com.baidu.carlifevehicle/.SettingsActivity`） |
 | `hicar/citroen/` | ⬜ 空：车上没有雪铁龙的修复包，界面入口已隐藏 |
 | `mediaplugin/` | ⬜ 空：暂时没有可提取的修复版，界面入口已隐藏 |
@@ -23,8 +23,7 @@
 `hicar_fix.apk` 原本也是同一来源（`11.5 fix2`）。2026-11-29 我们在它基础上重打了 **`11.5 fix3-psa`**：
 码率不再被 `/system/etc/hicar.properties` 的 0.5 Mbps 压死、帧率与编码格式可经 `persist.hicar.*` 调、
 去掉了每条 DMSDP 数据回调的 fastjson 解析与华为日志双写。原版留在
-`05_产物/PSA工具箱/HiCar原版_11.5fix2_车友版.apk` 备查，完整分析见
-`01_诊断分析/20261129_HiCar车载端APK优化.md`。
+`05_产物/PSA工具箱/HiCar原版_11.5fix2_车友版.apk` 备查。
 
 仍需补齐（或恢复界面入口）的是雪铁龙 HiCar 与多媒体插件。
 

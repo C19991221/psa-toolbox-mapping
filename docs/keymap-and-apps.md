@@ -91,6 +91,6 @@ psa.infoBase=https://raw.githubusercontent.com/band-wa/psa-toolbox/main/ota
 
 ## 未实现与限制
 
-- **实体空调键（风量 / 温度 / AC）没有统一到注入载荷**：它们走 MCU 属性 `0x2141F04B` 通道，`com.cusc.misc` 侧不注册该属性，注入层收不到事件；要统一需让 misc 注册该属性或改走 HVAC 属性直写，工作量大且未经实车验证，目前仍由工具箱 `PSAToolBoxService` 处理。
+- **实体空调键（风量 / 温度 / AC）没有统一到注入载荷**：它们走 MCU 属性 `0x2141F04B` 通道，`com.cusc.misc` 侧不注册该属性，注入层收不到事件，目前仍由工具箱 `PSAToolBoxService` 处理；空调页电源键的 AC 状态切换与整机开关已在 408 上实车验证（2026-12-25）。
 - **`tools/` 下三个修复包（HiCar / CarLife / 多媒体插件）本体为空**：这两条链路需要「已经修好」的原厂改版包，需在车机上 `adb pull` 对应包后自行托管，并把 `*_version` 写成目标包自己的 `versionName`。
 - **沙发管家下载地址未配置**（`psa.shafaEndpoint`）：应用管理页保留入口与链路代码，未配置时点击提示「未配置沙发管家下载地址」，不会发起下载。

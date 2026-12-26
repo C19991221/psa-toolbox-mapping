@@ -22,6 +22,8 @@ data class KeyMapUIState(
     val rows: List<KeyMapRow> = emptyList(),
     val installedApps: List<PickApp> = emptyList(),
     val payloadInstalled: Boolean = false,
+    /** 是否装了改版多媒体（`com.cusc.media` 带 `PsaSrcCycle`）；SRC 键只有这时才能设置。 */
+    val srcAvailable: Boolean = false,
     val message: String? = null,
     /** LIST 键是否接管为「开关 360」（原厂语义，布尔，没有目标应用）。 */
     val list360: Boolean = false,

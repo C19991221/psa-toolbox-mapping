@@ -70,6 +70,7 @@ fun KeyMapScreen(
     onToggleList360: (Boolean) -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<EditTarget?>(null) }
+    val context = LocalContext.current
 
     // 一屏放两列：车机是 1792dp 宽，单列每张卡近 1700dp，一行只摆一个键太浪费。
     LazyVerticalGrid(
@@ -110,8 +111,12 @@ fun KeyMapScreen(
             KeyMapCard(
                 row = row,
                 onPickShort = {
-                    onRequestInstalledApps()
-                    editing = EditTarget(index, false)
+                    if (row.shortProp == KeyMapViewModel.SRC_PROP && !uiState.srcAvailable) {
+                        Toast.makeText(context, KeyMapViewModel.SRC_MISSING_MSG, Toast.LENGTH_SHORT).show()
+                    } else {
+                        onRequestInstalledApps()
+                        editing = EditTarget(index, false)
+                    }
                 },
                 onPickLong = {
                     onRequestInstalledApps()

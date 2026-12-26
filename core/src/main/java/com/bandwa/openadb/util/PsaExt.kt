@@ -41,6 +41,12 @@ object PsaExt {
     private const val MARK_NAVI_KEEP = "isNaviKeep"
     private const val MARK_VOLUME_NAV = "mapNavPkg"
 
+    /**
+     * 改版多媒体（`com.cusc.media`）里才有的类名，用来判断 SRC 切源键能不能设置。
+     * 原版多媒体没有这个类，也不会消费 `persist.bandwa.src.shortclick`。
+     */
+    private const val MARK_SRC_CYCLE = "PsaSrcCycle"
+
     const val PKG_MISC = "com.cusc.misc"
     const val PKG_MEDIA = "com.cusc.media"
     const val PKG_LAUNCHER = "com.android.launcher"
@@ -203,6 +209,14 @@ object PsaExt {
     fun naviKeepAvailable(ctx: Context): Boolean = patchApplied(ctx, MARK_NAVI_KEEP)
 
     fun volumeNavAvailable(ctx: Context): Boolean = patchApplied(ctx, MARK_VOLUME_NAV)
+
+    /**
+     * SRC 切源键是否可用：只有装了改版多媒体才会消费 `persist.bandwa.src.shortclick`。
+     * 原版多媒体不认这个属性，界面要在点击时提示「不能设置」，而不是让人白配一遍。
+     */
+    fun srcAvailable(ctx: Context): Boolean = runCatching {
+        ApkInspector.containsDexString(installedApkPath(ctx, PKG_MEDIA), MARK_SRC_CYCLE)
+    }.getOrDefault(false)
 
     private fun installedApkPath(ctx: Context, pkg: String): String? = runCatching {
         ctx.packageManager.getPackageInfo(pkg, 0).applicationInfo.sourceDir

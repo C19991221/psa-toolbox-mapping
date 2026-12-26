@@ -1,6 +1,6 @@
 # 架构说明
 
-> 适用版本：v5.3.5。本文描述仓库**当前真实状态**。
+> 适用版本：v5.4.0（build 9）。本文描述仓库**当前真实状态**。
 > 维护约定：新增/删除模块、移动顶层包、调整模块依赖时，同步更新本文。
 
 ## 1. 模块总览
@@ -12,7 +12,7 @@
 | `:app` | `com.bandwa.openadb` | application | 壳：`PSAHelperApplication`、`MainActivity`、11 个 Tab 的 feature 与 ViewModel；Manifest、DI 根、assets、签名 | `:core` `:ui` `:service` `:hook` |
 | `:core` | `com.bandwa.openadb.core` | library | 无 UI 的通用能力：系统/进程/shell、车控网关、油耗账本、APK 下载与校验、smali/dex 补丁工具、hook 状态、实体类 | `:hook` |
 | `:ui` | `com.bandwa.openadb.ui` | library | Compose 主题、颜色/形状/字体、通用组件、通用弹窗、预览；功能图标资源 | `:core` |
-| `:service` | `com.bandwa.openadb.service` | library | 常驻前台服务、广播接收、无障碍、悬浮窗 overlay、安装器、AIDL bridge、服务侧 DI | `:core` `:ui` `:hook` |
+| `:service` | `com.bandwa.openadb.service` | library | 常驻前台服务、广播接收、悬浮窗 overlay、安装器、AIDL bridge、服务侧 DI | `:core` `:ui` `:hook` |
 | `:hook` | `com.bandwa.hook` | library（纯 Java） | 注入宿主应用的唯一入口 `Hook.java` + AIDL 回调；构建出 `hook.dex` | 无 |
 
 非 Gradle 目录，不要当模块用：
@@ -64,7 +64,7 @@
 
 ### `:service` —— 后台与服务
 
-- `service/`：`PSAToolBoxService`、`HookBridgeService`、`ApkInstallService`、`HvacAccessibilityService`、`PicHttpServer`、`ToolBoxServiceWrapper`、`ServiceLauncher`。
+- `service/`：`PSAToolBoxService`、`HookBridgeService`、`ApkInstallService`、`HvacForegroundMonitor`、`PicHttpServer`、`ToolBoxServiceWrapper`、`ServiceLauncher`。
 - `receiver/`：`BootReceiver`、`AppInstallReceiver`、车厂广播收发（Carlife/Hicar）。
 - `install/`：`ApkInstaller`（安装/卸载）、`ModApk`（读取 `hook.dex` 注入宿主）。
 - `di/ServiceModule.kt`：`@Binds ToolBoxServiceWrapperImpl -> ToolBoxServiceWrapper`。
@@ -127,11 +127,11 @@
 
 | 内容 | 位置 | 说明 |
 | --- | --- | --- |
-| `AndroidManifest.xml` | `:app` 的 `src/main/AndroidManifest.xml` | 唯一真实清单：权限（`sharedUserId=android.uid.system`、`REBOOT`、`WRITE_SECURE_SETTINGS`、`SYSTEM_ALERT_WINDOW` 等）、Activity/Service/Receiver、无障碍 metadata 全部在此声明。`:hook` 只有空占位清单；`:core`/`:ui`/`:service` 无清单文件，由 AGP 合并生成。 |
+| `AndroidManifest.xml` | `:app` 的 `src/main/AndroidManifest.xml` | 唯一真实清单：权限（`sharedUserId=android.uid.system`、`REBOOT`、`WRITE_SECURE_SETTINGS`、`SYSTEM_ALERT_WINDOW` 等）、Activity/Service/Receiver 全部在此声明。`:hook` 只有空占位清单；`:core`/`:ui`/`:service` 无清单文件，由 AGP 合并生成。 |
 | 应用图标 | `:app` `res/mipmap/ic_launcher.png` | Launcher 图标、应用内静态图（赞助 logo、二维码、贡献者头像）留在 app。 |
 | 功能图标 | `:ui` `res/drawable/ic_*.xml` | 被 feature 共用，故放 ui；新增 Tab 图标放这里。 |
 | 服务通知小图标 | `:service` `res/mipmap/ic_service_launcher.png` | `PSAToolBoxService.setSmallIcon(...)` 使用。 |
-| 字符串/样式/颜色/无障碍配置 | `:app` `res/values`、`res/xml` | Manifest 引用的 `app_name`、`service_name`、`@style/AppTheme`、`@xml/accessibility_hvac_monitor` 都在 app。 |
+| 字符串/样式/颜色 | `:app` `res/values` | Manifest 引用的 `app_name`、`service_name`、`@style/AppTheme` 都在 app。 |
 | `assets/` | `:app/src/main/assets/` | `index.html`/`css`/`upload_*.html`、`ass.mp3`、`modapk/<pkg>/config.json`（注入配置）、`keystore.jks`（运行时签名）、`tboxproxyd`（TBOX root 代理二进制，由 `tools/tbox-proxy/build.sh` 产出）。 |
 | `hook.dex` | 不提交；生成于 `:hook/build/outputs/hook/`，由 `syncHookDex` 复制到 `:app/build/generated/hookAssets/hook/` | `ModApk` 通过 `context.assets.open("hook/hook.dex")` 读取。 |
 | 构建签名 | `:app/keystore.jks`（alias `bandwa`） | debug 与 release 共用同一签名配置（Google 测试平台签名）。 |
@@ -161,7 +161,7 @@ gradlew :hook:hookDex                           :: 只重建 hook.dex
 gradlew :service:testDebugUnitTest -Dpatch.fixtures=<目录> -Dpatch.fixtures.limit=<n>
 ```
 
-- 单测现状：`:core` 只有 `ApkDownloaderTest`；`:service` 有 `HvacWindowEventHubTest`、`PatchRegressionTest`（补丁回归，靠 `-Dpatch.fixtures` 提供样本）与 `PsaKeyMapPackTest`（按键映射注入自证，靠 `-Dpsa.apk`/`-Dpsa.out` 提供真实原包）；两个靠样本的用例都在未提供样本时 `assumeTrue` 跳过（`:core`/`:service` 的 Test 任务已 `dependsOn(":hook:hookDex")` 并配 4g 堆）；`:app/src/test` 目前是空目录，`:app:testDebugUnitTest` 只是保持 CI 地位，没有用例。
+- 单测现状：`:core` 只有 `ApkDownloaderTest`；`:service` 有 `HvacForegroundStateTest`、`PatchRegressionTest`（补丁回归，靠 `-Dpatch.fixtures` 提供样本）与 `PsaKeyMapPackTest`（按键映射注入自证，靠 `-Dpsa.apk`/`-Dpsa.out` 提供真实原包）；两个靠样本的用例都在未提供样本时 `assumeTrue` 跳过（`:core`/`:service` 的 Test 任务已 `dependsOn(":hook:hookDex")` 并配 4g 堆）；`:app/src/test` 目前是空目录，`:app:testDebugUnitTest` 只是保持 CI 地位，没有用例。
 
 ### hook.dex 生成与同步链路
 
@@ -202,7 +202,7 @@ Hook.java + AIDL
 | Shell/进程/文件/网络/系统设置等纯逻辑 | `:core` | `util/`、`util/apk/` |
 | APK 签名、smali/dex 补丁、重打包 | `:core` | `util/apktools/` |
 | TBOX / root 代理读取车机私有总线数据 | `:core` | `util/tbox/`，代理 C 源码在 `tools/tbox-proxy/` |
-| 前台服务、广播、无障碍、悬浮窗、安装器、AIDL bridge | `:service` | `service/`、`receiver/`、`install/`、`presentation/overlay/` |
+| 前台服务、广播、悬浮窗、安装器、AIDL bridge | `:service` | `service/`、`receiver/`、`install/`、`presentation/overlay/` |
 | 通知小图标 | `:service` | `res/mipmap/` |
 | Hook 注入入口 / AIDL 回调 | `:hook` | `com.bandwa.hook` |
 | Manifest 组件声明、权限、Application、DI 根、assets、签名 | `:app` | 见 §3 |
